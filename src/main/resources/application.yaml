@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: boaglio-ask
+  messages:
+    fallback-to-system-locale: false
+  ai:
+    openai:
+      # Groq has the API of OpenAI. Spring AI needs the /v1 in the address
+      base-url: ${GROQ_URL:https://api.groq.com/openai/v1}
+      # without a key the page opens, but no question is answered
+      api-key: ${GROQ_API_KEY:missing}
+      chat:
+        # must support structured outputs with "strict": https://console.groq.com/docs/structured-outputs
+        model: ${GROQ_MODEL:openai/gpt-oss-120b}
+        reasoning-effort: low
+        temperature: 0
+        max-completion-tokens: 2000
+        timeout: 20s
+        max-retries: 1
+        # Groq refuses this field, which Spring AI can send back to other providers
+        replay-reasoning-content: false
+
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8086}
+  # the address of the reader (limit of questions) comes from the web server, in X-Forwarded-For; only a local proxy is trusted
+  forward-headers-strategy: native
+  compression:
+    enabled: true
+
+ask:
+  blog-url: ${BLOG_URL:https://boaglio.com}
+  posts-url: ${POSTS_URL:https://boaglio.com/posts.json}
+  refresh: 1h
+  questions-per-hour: ${QUESTIONS_PER_HOUR:20}
+  questions-per-day: ${QUESTIONS_PER_DAY:500}

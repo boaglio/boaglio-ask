@@ -1,0 +1,95 @@
+package com.boaglio.ask;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.boaglio.ask.BlogDatabase.Known;
+
+class BlogDatabaseTest {
+
+    static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", Duration.ofHours(1), 2, 3);
+    final BlogDatabase database = new BlogDatabase(PROPS);
+
+    static BlogPost post(String lang, String title, int year, BlogPost.Category... categories) {
+        return new BlogPost(lang, "/" + year + "/" + title.length() + "/", title, LocalDate.of(year, 3, 1), 2, 100, List.of(categories));
+    }
+
+    @Test
+    void queriesReadTheCopyOfThePosts() throws Exception {
+        var java = new BlogPost.Category("java", "Java");
+        database.replacePosts(List.of(post("pt", "Olá Java", 2010, java), post("pt", "Oracle", 2011), post("en", "Hello Java", 2010, java)));
+
+        assertThat(database.countPosts()).isEqualTo(2);
+        assertThat(database.categories()).containsExactly("java (Java)");
+        var result = database.run("SELECT p.title, p.url FROM post p JOIN post_category c ON c.post_id = p.id WHERE p.lang = 'pt' AND p.title LIKE '%java%'");
+        assertThat(result.columns()).containsExactly("title", "url");
+        assertThat(result.rows()).containsExactly(List.of("Olá Java", "https://boaglio.com/2010/8/"));
+        assertThat(result.more()).isFalse();
+    }
+
+    @Test
+    void stopsAtTheMaximumOfRows() throws Exception {
+        database.replacePosts(IntStream.range(0, 50).mapToObj(i -> post("pt", "x", 2010)).toList());
+        assertThat(database.run("SELECT * FROM post").more()).isFalse();
+        database.replacePosts(IntStream.range(0, 51).mapToObj(i -> post("pt", "x", 2010)).toList());
+        assertThat(database.run("SELECT * FROM post").more()).isTrue();
+        assertThat(database.run("SELECT * FROM post").rows()).hasSize(BlogDatabase.MAX_ROWS);
+    }
+
+    /** Without SqlCheck: the second protection has to work by itself. */
+    @Test
+    void theReaderCannotWriteNorReadFiles() throws Exception {
+        String url = (String) ReflectionTestUtils.getField(database, "url");
+        String password = (String) ReflectionTestUtils.getField(database, "readerPassword");
+        try (var connection = DriverManager.getConnection(url, "READER", password); var statement = connection.createStatement()) {
+            for (String sql : List.of("DELETE FROM post", "DROP TABLE post", "CREATE TABLE x (a INT)", "SELECT * FROM asked",
+                    "SELECT FILE_READ('/etc/hostname')", "SELECT * FROM CSVREAD('/etc/hostname')", "SHUTDOWN",
+                    "CREATE ALIAS x FOR 'java.lang.System.exit'", "SCRIPT TO '" + System.getProperty("java.io.tmpdir") + "/x.sql'")) {
+                assertThatThrownBy(() -> statement.execute(sql)).as(sql).isInstanceOf(SQLException.class);
+            }
+        }
+    }
+
+    /** The biggest join that SqlCheck accepts, with more posts than the blog has: slow is fine, losing the database is not. */
+    @Test
+    void theBiggestJoinDoesNotLoseTheDatabase() throws Exception {
+        database.replacePosts(IntStream.range(0, 800).mapToObj(i -> post("pt", "title " + i, 2010)).toList());
+        long start = System.nanoTime();
+        try {
+            database.run("SELECT a.title, b.title FROM post a, post b ORDER BY a.words * b.words, a.title || b.title");
+        } catch (SQLException e) {
+            assertThat(e.getMessage()).contains("timed out");
+        }
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
+        assertThat(database.countPosts()).isEqualTo(800);
+    }
+
+    /** SHUTDOWN does what H2 does by itself when a query uses all the memory. */
+    @Test
+    void aLostDatabaseComesBack() throws Exception {
+        database.replacePosts(List.of(post("pt", "x", 2010)));
+        ((JdbcClient) ReflectionTestUtils.getField(database, "jdbc")).sql("SHUTDOWN IMMEDIATELY").update();
+        assertThatThrownBy(() -> database.run("SELECT * FROM post")).isInstanceOf(SQLException.class);
+        assertThat(database.run("SELECT * FROM post").rows()).hasSize(1);
+    }
+
+    @Test
+    void knownAnswersAreForgottenWithNewPosts() {
+        database.saveKnown("pt:x", new Known("SELECT 1", "um"));
+        database.saveKnown("pt:x", new Known("SELECT 2", "dois"));
+        assertThat(database.findKnown("pt:x")).contains(new Known("SELECT 2", "dois"));
+        database.replacePosts(List.of(post("pt", "x", 2010)));
+        assertThat(database.findKnown("pt:x")).isEmpty();
+    }
+}

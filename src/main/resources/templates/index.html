@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${english ? 'en' : 'pt-BR'}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{title} + ' – boaglio.com'">Pergunte ao blog</title>
+    <meta name="description" th:content="#{description}">
+    <link rel="canonical" th:href="'https://ask.boaglio.com' + ${action}">
+    <link rel="alternate" hreflang="pt-BR" href="https://ask.boaglio.com/">
+    <link rel="alternate" hreflang="en" href="https://ask.boaglio.com/en/">
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/ask.css">
+    <script src="/ask.js" defer></script>
+</head>
+<body>
+<header>
+    <a th:href="${blogUrl + (english ? '/en/' : '/')}" th:text="#{blog}">Voltar para boaglio.com</a>
+    <a th:if="${english}" href="/" lang="pt-BR" hreflang="pt-BR">Português</a>
+    <a th:unless="${english}" href="/en/" lang="en" hreflang="en">English</a>
+</header>
+<main>
+    <h1 th:text="#{title}">Pergunte ao blog</h1>
+    <p th:text="#{intro}">Faça uma pergunta sobre os posts do blog.</p>
+
+    <form method="post" th:attr="action=${action}" class="ask">
+        <label for="question" th:text="#{question}">Sua pergunta</label>
+        <div class="line">
+            <input id="question" name="question" type="text" required th:maxlength="${maxQuestion}" autocomplete="off"
+                   th:value="${question}" th:placeholder="#{placeholder}">
+            <button type="submit" th:data-sending="#{sending}" th:text="#{send}">Perguntar</button>
+        </div>
+    </form>
+
+    <th:block th:if="${reply != null}">
+        <p th:if="${reply.error != null}" class="error" role="alert" th:text="${#messages.msg(reply.error)}">Erro</p>
+        <section th:if="${reply.answer != null}">
+            <h2 th:text="#{answer}">Resposta</h2>
+            <p class="answer" th:text="${reply.answer}">Em 2010.</p>
+        </section>
+        <section th:if="${reply.sql != null}">
+            <h2 th:text="#{sql}">O SQL</h2>
+            <pre tabindex="0"><code th:text="${reply.sql}">SELECT 1</code></pre>
+        </section>
+        <section th:if="${reply.result != null}">
+            <h2 th:text="#{rows}">O resultado</h2>
+            <p th:if="${reply.result.rows.isEmpty()}" th:text="#{rows.none}">Nenhuma linha.</p>
+            <div class="table" tabindex="0" th:unless="${reply.result.rows.isEmpty()}">
+                <table>
+                    <thead><tr><th th:each="c : ${reply.result.columns}" scope="col" th:text="${c}">total</th></tr></thead>
+                    <tbody>
+                    <tr th:each="row : ${reply.result.rows}">
+                        <td th:each="v : ${row}"><a th:if="${#strings.startsWith(v, blogUrl + '/')}" th:href="${v}" th:text="${v}">url</a><th:block
+                                th:unless="${#strings.startsWith(v, blogUrl + '/')}" th:text="${v}">1</th:block></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p th:if="${reply.result.more}" class="note" th:text="#{rows.more}">Só as 50 primeiras.</p>
+        </section>
+    </th:block>
+
+    <section class="examples">
+        <h2 th:text="#{examples}">Ou experimente uma destas:</h2>
+        <form method="post" th:attr="action=${action}">
+            <button th:each="e : ${examples}" name="question" th:value="${#messages.msg(e)}" th:text="${#messages.msg(e)}"
+                    th:data-sending="#{sending}">Exemplo</button>
+        </form>
+    </section>
+</main>
+<footer>
+    <p><span th:text="${posts}">270</span> <span th:text="#{posts}">posts no banco de dados</span>. <span th:text="#{made}">Feito com Spring AI.</span></p>
+    <p th:text="#{privacy}">A pergunta é enviada ao Groq.</p>
+</footer>
+</body>
+</html>

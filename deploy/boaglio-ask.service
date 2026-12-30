@@ -1,0 +1,36 @@
+# systemd unit for ask.boaglio.com. Installed by "deploy/deploy.sh install" to
+# /etc/systemd/system/boaglio-ask.service. Logs: journalctl -u boaglio-ask
+[Unit]
+Description=ask.boaglio.com (Spring Boot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ask
+Group=ask
+WorkingDirectory=/opt/boaglio-ask
+EnvironmentFile=/etc/boaglio-ask/boaglio-ask.env
+ExecStart=/usr/bin/java $JAVA_OPTS -jar /opt/boaglio-ask/current.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Everything is in memory: the app writes nothing to the disk
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# the other apps of the server are safe from a query that got out of control
+MemoryMax=700M
+CPUQuota=150%
+
+[Install]
+WantedBy=multi-user.target

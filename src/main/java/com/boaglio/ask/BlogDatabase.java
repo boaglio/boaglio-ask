@@ -1,0 +1,187 @@
+package com.boaglio.ask;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * H2 in memory, with a copy of the public data of the posts. The app writes as the owner of the database; the SQL
+ * written by the model runs as READER, a user that can only SELECT from the two tables of the posts.
+ */
+@Component
+public class BlogDatabase {
+
+    /** Also part of the prompt: the model sees exactly the tables that exist. */
+    static final String SCHEMA = """
+            CREATE TABLE post (
+                id           INT PRIMARY KEY,
+                lang         VARCHAR(5) NOT NULL,             -- 'pt' = original post, 'en' = English translation of an original
+                title        VARCHAR_IGNORECASE(500) NOT NULL,
+                url          VARCHAR(700) NOT NULL,
+                published_on DATE NOT NULL,
+                comments     INT NOT NULL,                    -- number of comments
+                words        INT NOT NULL                     -- length of the text, in words
+            );
+            CREATE TABLE post_category (                      -- a post can have many categories, or none
+                post_id INT NOT NULL,                         -- post.id
+                slug    VARCHAR(200) NOT NULL,
+                name    VARCHAR_IGNORECASE(200) NOT NULL
+            );
+            """;
+    static final int MAX_ROWS = 50;
+    private static final int TIMEOUT_SECONDS = 2;
+
+    private static final Logger log = LoggerFactory.getLogger(BlogDatabase.class);
+
+    /** Answer already given today, with its SQL: the rows are read again. */
+    public record Known(String sql, String answer) {}
+
+    private final String url = "jdbc:h2:mem:ask-" + UUID.randomUUID();
+    private final String readerPassword = UUID.randomUUID().toString();
+    private final JdbcClient jdbc;
+    private final TransactionTemplate transaction;
+    /** Few at a time: the memory and the CPU of a bad query are multiplied by this. */
+    private final Semaphore running = new Semaphore(2);
+    private final AskProperties props;
+    private volatile List<BlogPost> posts = List.of();
+
+    public BlogDatabase(AskProperties props) {
+        this.props = props;
+        // DB_CLOSE_DELAY keeps the database without connections; only the owner has the right to set it
+        var owner = new DriverManagerDataSource(url + ";DB_CLOSE_DELAY=-1", "OWNER", UUID.randomUUID().toString());
+        jdbc = JdbcClient.create(owner);
+        transaction = new TransactionTemplate(new DataSourceTransactionManager(owner));
+        create();
+    }
+
+    private void create() {
+        for (String statement : SCHEMA.replaceAll("--.*", "").split(";")) {
+            if (!statement.isBlank()) {
+                jdbc.sql(statement).update();
+            }
+        }
+        jdbc.sql("CREATE TABLE asked (question VARCHAR(500) PRIMARY KEY, asked_on DATE, query VARCHAR(5000), answer VARCHAR(5000))").update();
+        jdbc.sql("CREATE USER reader PASSWORD '" + readerPassword + "'").update();
+        jdbc.sql("GRANT SELECT ON post, post_category TO reader").update();
+    }
+
+    /** Replaces all the posts; a query that runs meanwhile still sees the old ones. */
+    public synchronized void replacePosts(List<BlogPost> posts) {
+        this.posts = posts;
+        transaction.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM asked").update();
+            jdbc.sql("DELETE FROM post_category").update();
+            jdbc.sql("DELETE FROM post").update();
+            int id = 0;
+            for (BlogPost p : posts) {
+                id++;
+                jdbc.sql("INSERT INTO post VALUES (?, ?, ?, ?, ?, ?, ?)")
+                        .params(id, p.lang(), p.title(), props.blogUrl() + p.path(), p.publishedOn(), p.comments(), p.words()).update();
+                for (var c : p.categories()) {
+                    jdbc.sql("INSERT INTO post_category VALUES (?, ?, ?)").params(id, c.slug(), c.name()).update();
+                }
+            }
+        });
+    }
+
+    public boolean isEmpty() {
+        return countPosts() == 0;
+    }
+
+    /** Originals only: a translation is the same post again. */
+    public int countPosts() {
+        return jdbc.sql("SELECT COUNT(*) FROM post WHERE lang = 'pt'").query(Integer.class).single();
+    }
+
+    /** "slug (Name)" of the categories of the originals, for the prompt. */
+    public List<String> categories() {
+        return jdbc.sql("""
+                SELECT c.slug || ' (' || MIN(c.name) || ')' FROM post_category c JOIN post p ON p.id = c.post_id
+                WHERE p.lang = 'pt' GROUP BY c.slug ORDER BY c.slug""").query(String.class).list();
+    }
+
+    /** Runs a query of the model, after {@link SqlCheck}. */
+    public QueryResult run(String sql) throws SQLException {
+        String checked = SqlCheck.check(sql);
+        if (!acquire()) {
+            throw new SQLException("too many queries at the same time");
+        }
+        try (Connection connection = DriverManager.getConnection(url + ";IFEXISTS=TRUE", "READER", readerPassword);
+             var statement = connection.createStatement()) {
+            statement.setQueryTimeout(TIMEOUT_SECONDS);
+            statement.setMaxRows(MAX_ROWS + 1);
+            try (var rs = statement.executeQuery(checked)) {
+                int columns = rs.getMetaData().getColumnCount();
+                List<String> names = new ArrayList<>();
+                for (int i = 1; i <= columns; i++) {
+                    names.add(rs.getMetaData().getColumnLabel(i).toLowerCase());
+                }
+                List<List<String>> rows = new ArrayList<>();
+                while (rs.next() && rows.size() < MAX_ROWS) {
+                    List<String> row = new ArrayList<>();
+                    for (int i = 1; i <= columns; i++) {
+                        String value = rs.getString(i);
+                        row.add(value == null ? "" : value);
+                    }
+                    rows.add(row);
+                }
+                return new QueryResult(names, rows, rows.size() == MAX_ROWS && !rs.isAfterLast());
+            }
+        } catch (SQLException e) {
+            restoreIfLost();
+            throw e;
+        } finally {
+            running.release();
+        }
+    }
+
+    /**
+     * H2 closes the database when a query uses all the memory, and a database in memory is then gone. SqlCheck should
+     * not let such a query pass; if one does, the tables come back from the posts already loaded.
+     */
+    private synchronized void restoreIfLost() {
+        boolean lost = jdbc.sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'POST'")
+                .query(Integer.class).single() == 0;
+        if (lost) {
+            log.error("The database was lost, probably because a query used all the memory: creating it again");
+            create();
+            replacePosts(posts);
+        }
+    }
+
+    private boolean acquire() {
+        try {
+            return running.tryAcquire(2L * TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** Only from today: "this year" or "last month" change with the date. */
+    public Optional<Known> findKnown(String question) {
+        return jdbc.sql("SELECT query AS sql, answer FROM asked WHERE question = ? AND asked_on = ?")
+                .params(question, LocalDate.now()).query(Known.class).optional();
+    }
+
+    public void saveKnown(String question, Known known) {
+        jdbc.sql("DELETE FROM asked WHERE asked_on <> ?").param(LocalDate.now()).update();
+        jdbc.sql("MERGE INTO asked VALUES (?, ?, ?, ?)")
+                .params(question, LocalDate.now(), known.sql(), known.answer()).update();
+    }
+}
