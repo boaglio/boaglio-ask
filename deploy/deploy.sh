@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys ask.boaglio.com on this server, from the git clone it is in (run as root from anywhere):
 #
-#   deploy/deploy.sh install    user, folders, systemd service, settings file (can be repeated)
+#   deploy/deploy.sh install    user, folders, systemd service, settings and API keys files (can be repeated)
 #   deploy/deploy.sh deploy     build this checkout (with tests), restart, health check; goes back if it fails
 #   deploy/deploy.sh rollback   back to the release before the current one
 #   deploy/deploy.sh status
@@ -19,6 +19,7 @@ RELEASES=$BASE/releases
 CURRENT=$BASE/current.jar
 CONF=/etc/$APP
 ENV_FILE=$CONF/$APP.env
+KEYS_FILE=$CONF/api-keys.env
 HEALTH_TIMEOUT=60      # seconds to wait for the app after a restart
 
 cd "$(dirname "$0")/.."
@@ -56,23 +57,29 @@ cmd_install() {
     install -d -o root -g "$APP_USER" -m 750 "$CONF"
     if [[ ! -e $ENV_FILE ]]; then
         install -o root -g "$APP_USER" -m 640 "deploy/$APP.env.example" "$ENV_FILE"
-        log "Created $ENV_FILE: write the Groq key there"
+        log "Created $ENV_FILE"
         if [[ -n $(ss -ltnH "sport = :$(app_port)") ]]; then
             log "WARNING: port $(app_port) is in use: change it there and in the proxy of the web server"
         fi
     fi
+    if [[ ! -e $KEYS_FILE ]]; then
+        install -o root -g "$APP_USER" -m 640 deploy/api-keys.env.example "$KEYS_FILE"
+        log "Created $KEYS_FILE: write the Groq key there"
+    fi
     install -o root -g root -m 644 "deploy/$APP.service" "/etc/systemd/system/$APP.service"
     systemctl daemon-reload
     systemctl enable "$APP" >/dev/null
-    log "Installed. Next: edit $ENV_FILE, then deploy"
+    log "Installed. Next: check $ENV_FILE and $KEYS_FILE, then deploy"
 }
 
 cmd_deploy() {
-    [[ -f $ENV_FILE ]] || fail "$ENV_FILE missing: run install first"
-    if grep -v '^[[:space:]]*#' "$ENV_FILE" | grep -q change-me; then fail "$ENV_FILE still has 'change-me' values"; fi
+    local file jars release before
+    for file in "$ENV_FILE" "$KEYS_FILE"; do
+        [[ -f $file ]] || fail "$file missing: run install first"
+        if grep -v '^[[:space:]]*#' "$file" | grep -q change-me; then fail "$file still has 'change-me' values"; fi
+    done
     log "Building"
     mvn -B -q clean package
-    local jars release before
     jars=(target/"$APP"-*.jar)
     [[ -f ${jars[0]} ]] || fail "jar not found in target/"
     release=$RELEASES/$APP-$(date +%Y%m%d-%H%M%S).jar

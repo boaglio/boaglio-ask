@@ -1,0 +1,73 @@
+# AGENTS.md
+
+Guide for coding agents. `README.md` explains how the app works, its protections and the deploy; this file has the
+rules and the traps. When a change makes either of them wrong, update it in the same commit.
+
+## What this is
+
+ask.boaglio.com: a reader asks about the posts of boaglio.com, a model on Groq writes the SQL, H2 runs it, and the page
+shows the answer, the SQL and the rows. Java 25, Spring Boot 4.2, Spring AI 2.1, Thymeleaf, JdbcClient, H2 in memory.
+No database on disk, no login, no Spring Security, no frontend build. This repository is public.
+
+## Commands
+
+```bash
+mvn test                               # everything; no internet needed once Maven has the dependencies
+mvn test -Dtest=SqlCheckTest           # one class
+mvn spring-boot:run                    # http://localhost:8086
+POSTS_URL=http://localhost:8080/posts.json mvn spring-boot:run    # with the posts of a local blog
+```
+
+Each new question on a running app calls Groq and spends the owner's money: use the tests, which have a local server in
+place of Groq.
+
+## Where things are
+
+| Path | |
+|------|-|
+| `src/main/java/com/boaglio/ask/AskController.java` | the only page, `/` (Portuguese) and `/en/` (English) |
+| `…/AskService.java` | the steps of a question: known answer, limit, SQL, second try, sentence |
+| `…/SqlWriter.java` | the prompts and the calls to the model |
+| `…/SqlCheck.java` | what the SQL of the model may have |
+| `…/BlogDatabase.java` | tables, the two H2 users, queries and saved answers |
+| `…/PostsLoader.java`, `BlogPost.java` | copy of `/posts.json` of the blog |
+| `…/QuestionLimit.java` | questions by address and by day |
+| `…/SecurityHeaders.java` | Content-Security-Policy and other headers |
+| `src/main/resources/application.yaml` | all the settings, with their environment variables |
+| `src/main/resources/templates/index.html`, `static/` | the page, its CSS and its script |
+| `deploy/` | script for the server, systemd service, examples of the env files |
+
+## Rules
+
+- **Nothing written by the model or the reader is trusted.** Keep all the layers: `SqlCheck`, the `READER` user, the
+  limits of time, rows and queries at the same time, and `th:text` (never `th:utext`) in the page.
+- **`SqlCheck` is a list of what is allowed.** Add a function only if it can't use much memory or CPU with any argument,
+  and test it in `SqlCheckTest`. A new table for the model also needs its `GRANT`, and to be counted in `SqlCheck`.
+- **`BlogDatabase.SCHEMA` is also part of the prompt**, comments included: the model reads them. If the rules of
+  `SqlCheck` change, change the ones in `SqlWriter.rules()` too.
+- **Prompts use messages, not the text methods of `ChatClient`**: those are templates, and a reader may type `{`.
+- **`GROQ_MODEL` must support strict structured outputs.**
+- **`BlogPost` has the same fields as `PostData`** in `PostDataController.java` of the blog (repository `boaglio-com`).
+  Only data that is already public in the blog comes here. For a new field, deploy the blog first.
+- **Questions are asked only with POST**, so that crawlers don't spend anything.
+- **No inline script or style**: the Content-Security-Policy blocks them. No cookies or sessions either.
+- **Interface texts** go in both `messages.properties` (Portuguese) and `messages_en.properties`.
+- Code, comments, commit messages and docs are in simple English. Comments say why, not what.
+
+## Tests
+
+- `AskApplicationTests`: the whole app, with a local HTTP server as the blog and Groq. `BlogDatabaseTest`: the
+  protections of H2. `SqlCheckTest` and `QuestionLimitTest`: unit tests.
+- They don't check if the model writes good SQL: after a change in the prompts, tell the owner to try the
+  examples of the page.
+- They don't run JavaScript: try changes in `ask.js` in a browser.
+
+## Deploy
+
+- The owner pushes and deploys. Don't commit or push unless asked.
+- On the server, as root: `git pull`, then `deploy/deploy.sh deploy`. It goes back to the previous release if the new one
+  doesn't answer. After a change in `boaglio-ask.service` or in the env files, run `deploy/deploy.sh install` first; it
+  never overwrites the env files.
+- `deploy.sh` looks for `ask.boaglio.com` in the page to know that the app is healthy: keep that name in `index.html`.
+- The Apache files are in `boaglio-com` (`deploy/apache/ask.boaglio.com*.conf`). The proxy uses port 8086, the same as
+  `SERVER_PORT`, and must send only the real address in `X-Forwarded-For`: `QuestionLimit` counts by it.

@@ -1,6 +1,9 @@
 spring:
   application:
     name: boaglio-ask
+  config:
+    # the keys on a PC; on the server systemd reads them, and a real environment variable wins over this file
+    import: "optional:file:./api-keys.env[.properties]"
   messages:
     fallback-to-system-locale: false
   ai:

@@ -28,8 +28,8 @@ The SQL comes from a model that reads what a stranger typed, so nothing in it is
 ## Running
 
 ```bash
-mvn test                                       # no key and no internet needed: a local server is the blog and Groq
-GROQ_API_KEY=... mvn spring-boot:run           # http://localhost:8086, with the posts of boaglio.com
+mvn test                                       # no internet needed: a local server is the blog and Groq
+mvn spring-boot:run                            # http://localhost:8086, with the posts of boaglio.com
 ```
 
 Add `POSTS_URL=http://localhost:8080/posts.json` to read the posts of a local blog. All the settings are in
@@ -37,12 +37,12 @@ Add `POSTS_URL=http://localhost:8080/posts.json` to read the posts of a local bl
 
 ## Production
 
-A systemd service, `boaglio-ask`, on `127.0.0.1:8086`, behind a web server with TLS. It needs Java 25, Maven and a key
-from <https://console.groq.com/keys>. On the server, as root, in the git clone:
+A systemd service, `boaglio-ask`, on `127.0.0.1:8086`, behind a web server with TLS. It needs Java 25 and Maven.
+On the server, as root, in the git clone:
 
 ```bash
 deploy/deploy.sh install                # user, folders, service, settings
-editor /etc/boaglio-ask/boaglio-ask.env # the Groq key: only there, never in git
+editor /etc/boaglio-ask/boaglio-ask.env # the settings: the defaults are good for ask.boaglio.com
 deploy/deploy.sh deploy                 # build with tests, start, health check
 ```
 

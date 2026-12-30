@@ -11,6 +11,8 @@ User=ask
 Group=ask
 WorkingDirectory=/opt/boaglio-ask
 EnvironmentFile=/etc/boaglio-ask/boaglio-ask.env
+# the last file wins: a key here replaces one left in the file above
+EnvironmentFile=/etc/boaglio-ask/api-keys.env
 ExecStart=/usr/bin/java $JAVA_OPTS -jar /opt/boaglio-ask/current.jar
 SuccessExitStatus=143
 Restart=on-failure
