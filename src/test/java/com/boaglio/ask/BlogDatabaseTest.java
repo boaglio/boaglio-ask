@@ -16,7 +16,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class BlogDatabaseTest {
 
-    static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", Duration.ofHours(1), 2, 3);
+    static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", "", Duration.ofHours(1), 2, 3);
+    static final BlogFavorite HER = new BlogFavorite("movie", 2013, "2013", "Ela", "Her", "Um sistema operacional.", "An operating system.");
     final BlogDatabase database = new BlogDatabase(PROPS);
 
     static BlogPost post(String lang, String title, int year, BlogPost.Category... categories) {
@@ -51,7 +52,7 @@ class BlogDatabaseTest {
         String url = (String) ReflectionTestUtils.getField(database, "url");
         String password = (String) ReflectionTestUtils.getField(database, "readerPassword");
         try (var connection = DriverManager.getConnection(url, "READER", password); var statement = connection.createStatement()) {
-            for (String sql : List.of("DELETE FROM post", "DROP TABLE post", "CREATE TABLE x (a INT)", "SELECT * FROM asked",
+            for (String sql : List.of("DELETE FROM post", "DELETE FROM favorite", "DROP TABLE post", "CREATE TABLE x (a INT)", "SELECT * FROM asked",
                     "SELECT FILE_READ('/etc/hostname')", "SELECT * FROM CSVREAD('/etc/hostname')", "SHUTDOWN",
                     "CREATE ALIAS x FOR 'java.lang.System.exit'", "SCRIPT TO '" + System.getProperty("java.io.tmpdir") + "/x.sql'")) {
                 assertThatThrownBy(() -> statement.execute(sql)).as(sql).isInstanceOf(SQLException.class);
@@ -77,9 +78,11 @@ class BlogDatabaseTest {
     @Test
     void aLostDatabaseComesBack() throws Exception {
         database.replacePosts(List.of(post("pt", "x", 2010)));
+        database.replaceFavorites(List.of(HER));
         ((JdbcClient) ReflectionTestUtils.getField(database, "jdbc")).sql("SHUTDOWN IMMEDIATELY").update();
         assertThatThrownBy(() -> database.run("SELECT * FROM post")).isInstanceOf(SQLException.class);
         assertThat(database.run("SELECT * FROM post").rows()).hasSize(1);
+        assertThat(database.run("SELECT name_en FROM favorite WHERE description_pt LIKE '%SISTEMA%'").rows()).containsExactly(List.of("Her"));
     }
 
     @Test
@@ -88,6 +91,9 @@ class BlogDatabaseTest {
         database.saveKnown("pt:x", "dois");
         assertThat(database.findKnown("pt:x")).contains("dois");
         database.replacePosts(List.of(post("pt", "x", 2010)));
+        assertThat(database.findKnown("pt:x")).isEmpty();
+        database.saveKnown("pt:x", "três");
+        database.replaceFavorites(List.of(HER));
         assertThat(database.findKnown("pt:x")).isEmpty();
     }
 }

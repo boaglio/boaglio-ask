@@ -27,12 +27,13 @@ place of Groq.
 |------|-|
 | `src/main/java/com/boaglio/ask/AskController.java` | the only page, `/` (Portuguese) and `/en/` (English) |
 | `…/AskService.java` | the steps of a question: known answer, limit, SQL, second try, sentence |
-| `…/StatusController.java`, `TokenCounter.java` | `/v1`: public JSON with uptime, versions, model, questions, queries and tokens used on Groq |
+| `…/StatusController.java`, `TokenCounter.java` | `/v1`: public JSON with uptime, versions, model, status of Groq, questions, queries and tokens used on Groq |
 | `…/SqlWriter.java` | the prompts and the calls to the model |
 | `…/SqlCheck.java` | what the SQL of the model may have |
 | `…/BlogDatabase.java` | tables, the two H2 users, queries and saved answers |
-| `…/PostsLoader.java`, `BlogPost.java` | copy of `/posts.json` of the blog |
+| `…/PostsLoader.java`, `BlogPost.java`, `BlogFavorite.java` | copy of `/posts.json` and `/favorites.json` of the blog |
 | `…/QuestionLimit.java` | questions by address and by day |
+| `…/GroqPause.java` | no calls to Groq for some time after it reaches a limit |
 | `…/SecurityHeaders.java` | Content-Security-Policy and other headers |
 | `src/main/resources/application.yaml` | all the settings, with their environment variables |
 | `src/main/resources/templates/index.html`, `static/` | the page, its CSS and its script |
@@ -48,7 +49,7 @@ place of Groq.
   `SqlCheck` change, change the ones in `SqlWriter.rules()` too.
 - **Prompts use messages, not the text methods of `ChatClient`**: those are templates, and a reader may type `{`.
 - **`GROQ_MODEL` must support strict structured outputs.**
-- **`BlogPost` has the same fields as `PostData`** in `PostDataController.java` of the blog (repository `boaglio-com`).
+- **`BlogPost` and `BlogFavorite` have the same fields as `PostData` and `FavoriteData`** in `PostDataController.java` of the blog (repository `boaglio-com`).
   Only data that is already public in the blog comes here. For a new field, deploy the blog first.
 - **The page doesn't mention SQL or H2**, nor show the query or its rows, also in the errors: the owner wants only the answer.
 - **`/v1` is public**: nothing about questions, readers, keys or the server goes there. Its fields don't change name.
@@ -60,7 +61,9 @@ place of Groq.
 ## Tests
 
 - `AskApplicationTests`: the whole app, with a local HTTP server as the blog and Groq. `BlogDatabaseTest`: the
-  protections of H2. `SqlCheckTest` and `QuestionLimitTest`: unit tests.
+  protections of H2. `SqlCheckTest`, `QuestionLimitTest` and `GroqPauseTest`: unit tests.
+- Their logs are in `target/surefire-reports/*-output.txt`, not on the screen: errors there are normal, some tests make
+  Groq fail on purpose.
 - They don't check if the model writes good SQL: after a change in the prompts, tell the owner to try the
   examples of the page.
 - They don't run JavaScript: try changes in `ask.js` in a browser.

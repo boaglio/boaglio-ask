@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Refuses SQL that is not a simple SELECT on the posts. The READER user already cannot write or read files; this is
+ * Refuses SQL that is not a simple SELECT on the tables of the blog. The READER user already cannot write or read files; this is
  * about queries that it could run and that would take the memory or the CPU of the server (REPEAT, recursion, big
  * joins, slow regular expressions). So it has a list of what is allowed, not of what is forbidden.
  */
@@ -37,6 +37,8 @@ final class SqlCheck {
 
     private static final Set<String> REFUSED = Set.of("WITH", "RECURSIVE", "REGEXP", "RLIKE", "INTO", "UPDATE", "INFORMATION_SCHEMA",
             "ASKED", "VALUES", "TABLE", "CALL");
+
+    private static final Set<String> TABLES = Set.of("POST", "POST_CATEGORY", "FAVORITE");
 
     private SqlCheck() {}
 
@@ -71,7 +73,7 @@ final class SqlCheck {
             if (word && next.equals("(") && (token.startsWith("\"") || !BEFORE_PARENTHESIS.contains(name))) {
                 throw refused("the function " + name + " is not allowed");
             }
-            if ((name.equals("POST") || name.equals("POST_CATEGORY")) && !next.equals(".")) {
+            if (TABLES.contains(name) && !next.equals(".")) {
                 tables++;
             }
         }

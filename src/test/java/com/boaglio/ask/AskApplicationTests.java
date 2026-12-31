@@ -12,6 +12,7 @@ import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -26,6 +27,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.sun.net.httpserver.HttpServer;
@@ -44,28 +46,40 @@ class AskApplicationTests {
               "categories":[{"slug":"java","name":"Java"}]},
              {"lang":"en","path":"/en/2010/12/05/hello/","title":"Hello Java","publishedOn":"2010-12-05","comments":0,"words":110,
               "categories":[{"slug":"java","name":"Java"}]}]""";
+    static final String FAVORITES = """
+            [{"type":"movie","year":2013,"years":"2013","namePt":"Ela","nameEn":"Her",
+              "descriptionPt":"Um sistema operacional.","descriptionEn":"An operating system."}]""";
     static final Queue<String> replies = new ConcurrentLinkedQueue<>();
     static final List<JsonNode> requests = new CopyOnWriteArrayList<>();
+    static volatile boolean limitReached;
     static final HttpServer server = server();
 
     @Autowired MockMvc mvc;
     @Autowired PostsLoader loader;
     @Autowired BlogDatabase database;
+    @Autowired GroqPause pause;
 
     static HttpServer server() {
         try {
             var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
             server.createContext("/", exchange -> {
                 int code = 200;
-                String body = POSTS;
-                if (!exchange.getRequestURI().getPath().equals("/posts.json")) {
+                String path = exchange.getRequestURI().getPath();
+                String body = path.equals("/favorites.json") ? FAVORITES : POSTS;
+                if (!path.endsWith(".json")) {
                     requests.add(JSON.readTree(exchange.getRequestBody().readAllBytes()));
-                    String reply = exchange.getRequestURI().getPath().equals("/openai/v1/chat/completions") ? replies.poll() : null;
+                    String reply = path.equals("/openai/v1/chat/completions") ? replies.poll() : null;
                     code = reply == null ? 400 : 200;
                     body = JSON.writeValueAsString(reply == null ? Map.of("error", Map.of("message", "no reply")) : Map.of(
                             "id", "x", "object", "chat.completion", "created", 1, "model", "m", "choices", List.of(Map.of(
                                     "index", 0, "finish_reason", "stop", "message", Map.of("role", "assistant", "content", reply))),
                             "usage", Map.of("prompt_tokens", 100, "completion_tokens", 21, "total_tokens", 121)));
+                }
+                if (limitReached && !path.endsWith(".json")) {
+                    code = 429;
+                    body = "{\"error\":{\"message\":\"Rate limit reached\",\"code\":\"rate_limit_exceeded\"}}";
+                    exchange.getResponseHeaders().set("Retry-After", "1500");
+                    exchange.getResponseHeaders().set("X-Should-Retry", "false");      // the client would wait 8 seconds
                 }
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -86,6 +100,7 @@ class AskApplicationTests {
         registry.add("spring.ai.openai.base-url", () -> url + "/openai/v1");
         registry.add("spring.ai.openai.api-key", () -> "test-key");
         registry.add("ask.posts-url", () -> url + "/posts.json");
+        registry.add("ask.favorites-url", () -> url + "/favorites.json");
         registry.add("ask.questions-per-hour", () -> 5);
     }
 
@@ -99,6 +114,8 @@ class AskApplicationTests {
         loader.refresh();
         replies.clear();
         requests.clear();
+        limitReached = false;
+        ReflectionTestUtils.setField(pause, "until", Instant.EPOCH);
     }
 
     /** Each test has its address, because of the limit of questions. */
@@ -217,6 +234,45 @@ class AskApplicationTests {
         assertThat(after.at("/tokens/total").asLong() - before.at("/tokens/total").asLong()).isEqualTo(242);
         assertThat(after.at("/tokens/requests").asLong() - before.at("/tokens/requests").asLong()).isEqualTo(2);
         assertThat(after.at("/tokens/averagePerRequest").asLong()).isEqualTo(121);
+    }
+
+    @Test
+    void answersAboutTheMovies() throws Exception {
+        replies.add(sql("SELECT name_pt, release_year FROM favorite WHERE type = 'movie'"));
+        replies.add("O Fernando recomenda Ela.");
+        assertThat(ask("/", "Quais filmes?", "10.0.0.7")).contains("O Fernando recomenda Ela.");
+        assertThat(requests.getFirst().at("/messages/0/content").toString()).contains("CREATE TABLE favorite");
+        assertThat(requests.get(1).toString()).contains("Ela | 2013");
+    }
+
+    @Test
+    void aLimitOfGroqStopsTheCallsForSomeTime() throws Exception {
+        replies.add(sql("SELECT COUNT(*) AS total FROM post"));
+        replies.add("Known answer.");
+        ask("/en/", "Before the limit", "10.0.0.6");
+        assertThat(readStatus().at("/groqStatus").asString()).isEqualTo("open");
+        assertThat(readStatus().at("/groqRetryInSeconds").asLong(-1)).isZero();
+
+        limitReached = true;
+        requests.clear();
+        assertThat(ask("/en/", "Limit?", "10.0.0.6")).contains("The AI reached its limit");
+        assertThat(requests).hasSize(1);
+        assertThat(readStatus().at("/groqStatus").asString()).isEqualTo("closed");
+        assertThat(readStatus().at("/groqRetryInSeconds").asLong()).isBetween(1400L, 1500L);
+
+        // more than the 5 questions of an address: they don't call Groq, and don't count
+        for (int i = 0; i < 6; i++) {
+            assertThat(ask("/", "Pergunta " + i, "10.0.0.6")).contains("A IA chegou ao limite");
+        }
+        assertThat(ask("/en/", "before the limit", "10.0.0.6")).contains("Known answer.");
+        assertThat(requests).hasSize(1);
+
+        limitReached = false;
+        ReflectionTestUtils.setField(pause, "until", Instant.now());
+        replies.add(sql("SELECT COUNT(*) AS total FROM post"));
+        replies.add("It is back.");
+        assertThat(ask("/en/", "Back?", "10.0.0.6")).contains("It is back.");
+        assertThat(readStatus().at("/groqStatus").asString()).isEqualTo("open");
     }
 
     private JsonNode readStatus() throws Exception {

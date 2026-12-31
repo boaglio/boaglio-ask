@@ -26,12 +26,14 @@ public class AskService {
     private final BlogDatabase database;
     private final SqlWriter writer;
     private final QuestionLimit limit;
+    private final GroqPause pause;
     private final AtomicLong questions = new AtomicLong();
 
-    public AskService(BlogDatabase database, SqlWriter writer, QuestionLimit limit) {
+    public AskService(BlogDatabase database, SqlWriter writer, QuestionLimit limit, GroqPause pause) {
         this.database = database;
         this.writer = writer;
         this.limit = limit;
+        this.pause = pause;
     }
 
     public Reply ask(String text, Locale locale, String address) {
@@ -51,6 +53,9 @@ public class AskService {
             questions.incrementAndGet();
             return new Reply(null, known.get());
         }
+        if (pause.active()) {      // before the limit: a question that nobody tries to answer doesn't count
+            return Reply.error("error.pause");
+        }
         if (!limit.take(address)) {
             return Reply.error("error.limit");
         }
@@ -58,7 +63,7 @@ public class AskService {
         return askTheModel(question, key, locale);
     }
 
-    /** Since the app started, repeated ones too; not the empty or too long ones, nor those over the limit. */
+    /** Since the app started, repeated ones too; not the empty or too long ones, nor those over a limit. */
     public long questions() {
         return questions.get();
     }
@@ -87,6 +92,9 @@ public class AskService {
             log.warn("No good query for \"{}\": {} [{}]", question, e.getMessage(), sql);
             return Reply.error("error.query");
         } catch (RuntimeException e) {     // Groq is down, refuses the key or its own limit is over
+            if (pause.startIfLimit(e)) {
+                return Reply.error("error.pause");
+            }
             log.error("The model did not answer", e);
             return Reply.error("error.model");
         }
@@ -95,6 +103,9 @@ public class AskService {
         try {
             answer = writer.explain(question, result, locale);
         } catch (RuntimeException e) {
+            if (pause.startIfLimit(e)) {
+                return Reply.error("error.pause");
+            }
             log.warn("No sentence for the answer: {}", e.toString());
             return Reply.error("error.model");
         }

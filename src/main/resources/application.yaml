@@ -34,6 +34,7 @@ server:
 ask:
   blog-url: ${BLOG_URL:https://boaglio.com}
   posts-url: ${POSTS_URL:https://boaglio.com/posts.json}
+  favorites-url: ${FAVORITES_URL:https://boaglio.com/favorites.json}
   refresh: 1h
   questions-per-hour: ${QUESTIONS_PER_HOUR:20}
   questions-per-day: ${QUESTIONS_PER_DAY:500}

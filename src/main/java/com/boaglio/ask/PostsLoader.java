@@ -13,16 +13,22 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-/** Copies the posts from the blog: at the start and then every ask.refresh. When the blog doesn't answer, tries again in a minute. */
+/**
+ * Copies the posts, and the favorite series and movies, from the blog: at the start and then every ask.refresh. Without
+ * the posts, tries again in a minute; without the favorites, the app works with the posts and tries again in 10 minutes.
+ */
 @Component
 public class PostsLoader {
 
     private static final Logger log = LoggerFactory.getLogger(PostsLoader.class);
 
+    private static final Duration FAVORITES_RETRY = Duration.ofMinutes(10);
+
     private final BlogDatabase database;
     private final AskProperties props;
     private final RestClient http;
     private List<BlogPost> loaded = List.of();
+    private List<BlogFavorite> loadedFavorites = List.of();
     private Instant next = Instant.MIN;
 
     public PostsLoader(BlogDatabase database, AskProperties props) {
@@ -49,9 +55,28 @@ public class PostsLoader {
                 loaded = posts;
                 log.info("{} posts loaded from {}", posts.size(), props.postsUrl());
             }
-            next = Instant.now().plus(props.refresh());
+            next = Instant.now().plus(refreshFavorites() ? props.refresh() : FAVORITES_RETRY);
         } catch (RuntimeException e) {
             log.warn("Could not read {}: {}", props.postsUrl(), e.toString());
+        }
+    }
+
+    private boolean refreshFavorites() {
+        try {
+            List<BlogFavorite> favorites = http.get().uri(props.favoritesUrl()).retrieve().body(new ParameterizedTypeReference<>() {});
+            if (favorites == null || favorites.isEmpty()) {
+                log.warn("No series or movies in {}: keeping the ones of before", props.favoritesUrl());
+                return false;
+            }
+            if (!favorites.equals(loadedFavorites)) {
+                database.replaceFavorites(favorites);
+                loadedFavorites = favorites;
+                log.info("{} series and movies loaded from {}", favorites.size(), props.favoritesUrl());
+            }
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Could not read {}: {}", props.favoritesUrl(), e.toString());
+            return false;
         }
     }
 }

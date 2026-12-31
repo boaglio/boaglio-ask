@@ -21,8 +21,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * H2 in memory, with a copy of the public data of the posts. The app writes as the owner of the database; the SQL
- * written by the model runs as READER, a user that can only SELECT from the two tables of the posts.
+ * H2 in memory, with a copy of the public data of the blog. The app writes as the owner of the database; the SQL
+ * written by the model runs as READER, a user that can only SELECT from the three tables of that copy.
  */
 @Component
 public class BlogDatabase {
@@ -43,6 +43,15 @@ public class BlogDatabase {
                 slug    VARCHAR(200) NOT NULL,
                 name    VARCHAR_IGNORECASE(200) NOT NULL
             );
+            CREATE TABLE favorite (                           -- tech movies and series that Fernando recommends; they are not posts
+                type           VARCHAR(10) NOT NULL,          -- 'movie' or 'series'
+                release_year   INT NOT NULL,                  -- of a series, the first year
+                years          VARCHAR(100) NOT NULL,         -- '1999', '2014–2019', or '2011–' for a series that didn't end
+                name_pt        VARCHAR_IGNORECASE(300) NOT NULL,
+                name_en        VARCHAR_IGNORECASE(300) NOT NULL,
+                description_pt VARCHAR_IGNORECASE(2000) NOT NULL,
+                description_en VARCHAR_IGNORECASE(2000) NOT NULL
+            );
             """;
     static final int MAX_ROWS = 50;
     private static final int TIMEOUT_SECONDS = 2;
@@ -58,6 +67,7 @@ public class BlogDatabase {
     private final AtomicLong requests = new AtomicLong();
     private final AskProperties props;
     private volatile List<BlogPost> posts = List.of();
+    private volatile List<BlogFavorite> favorites = List.of();
 
     public BlogDatabase(AskProperties props) {
         this.props = props;
@@ -76,7 +86,7 @@ public class BlogDatabase {
         }
         jdbc.sql("CREATE TABLE asked (question VARCHAR(500) PRIMARY KEY, asked_on DATE, answer VARCHAR(5000))").update();
         jdbc.sql("CREATE USER reader PASSWORD '" + readerPassword + "'").update();
-        jdbc.sql("GRANT SELECT ON post, post_category TO reader").update();
+        jdbc.sql("GRANT SELECT ON post, post_category, favorite TO reader").update();
     }
 
     /** Replaces all the posts; a query that runs meanwhile still sees the old ones. */
@@ -94,6 +104,18 @@ public class BlogDatabase {
                 for (var c : p.categories()) {
                     jdbc.sql("INSERT INTO post_category VALUES (?, ?, ?)").params(id, c.slug(), c.name()).update();
                 }
+            }
+        });
+    }
+
+    public synchronized void replaceFavorites(List<BlogFavorite> favorites) {
+        this.favorites = favorites;
+        transaction.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM asked").update();
+            jdbc.sql("DELETE FROM favorite").update();
+            for (BlogFavorite f : favorites) {
+                jdbc.sql("INSERT INTO favorite VALUES (?, ?, ?, ?, ?, ?, ?)").params(f.type(), f.year(), f.years(), f.namePt(),
+                        f.nameEn(), f.descriptionPt(), f.descriptionEn()).update();
             }
         });
     }
@@ -157,7 +179,7 @@ public class BlogDatabase {
 
     /**
      * H2 closes the database when a query uses all the memory, and a database in memory is then gone. SqlCheck should
-     * not let such a query pass; if one does, the tables come back from the posts already loaded.
+     * not let such a query pass; if one does, the tables come back from the data already loaded.
      */
     private synchronized void restoreIfLost() {
         boolean lost = jdbc.sql("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'POST'")
@@ -166,6 +188,7 @@ public class BlogDatabase {
             log.error("The database was lost, probably because a query used all the memory: creating it again");
             create();
             replacePosts(posts);
+            replaceFavorites(favorites);
         }
     }
 
