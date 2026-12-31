@@ -61,6 +61,12 @@ class AskApplicationTests {
     static final String FAVORITES = """
             [{"type":"movie","year":2013,"years":"2013","namePt":"Ela","nameEn":"Her",
               "descriptionPt":"Um sistema operacional.","descriptionEn":"An operating system."}]""";
+    static final String ABOUT = """
+            [{"lang":"pt","text":"Bacharel pela UNESP."},{"lang":"pt","text":"2026 - Spring AI"},{"lang":"pt","text":"Comprar o livro Spring AI: Casa do Código https://shop/spring-ai"},{"lang":"pt","text":"GitHub: https://github.com/boaglio"},{"lang":"en","text":"Bachelor from UNESP."}]""";
+    static final String PROJECTS = """
+            [{"namePt":"Mapa","nameEn":"Map","descriptionPt":"Um mapa.","descriptionEn":"A map of the family."}]""";
+    static final String TUTORIALS = """
+            [{"lang":"pt","path":"/oracle/howto/","title":"Oracle no Linux"},{"lang":"en","path":"/en/oracle/howto/","title":"Oracle on Linux"}]""";
     static final Queue<String> replies = new ConcurrentLinkedQueue<>();
     static final List<JsonNode> requests = new CopyOnWriteArrayList<>();
     static volatile boolean limitReached;
@@ -87,7 +93,13 @@ class AskApplicationTests {
             server.createContext("/", exchange -> {
                 int code = 200;
                 String path = exchange.getRequestURI().getPath();
-                String body = path.equals("/favorites.json") ? FAVORITES : POSTS;
+                String body = switch (path) {
+                    case "/favorites.json" -> FAVORITES;
+                    case "/about.json" -> ABOUT;
+                    case "/projects.json" -> PROJECTS;
+                    case "/tutorials.json" -> TUTORIALS;
+                    default -> POSTS;
+                };
                 if (!path.endsWith(".json")) {
                     requests.add(JSON.readTree(exchange.getRequestBody().readAllBytes()));
                     String reply = path.equals("/openai/v1/chat/completions") ? replies.poll() : null;
@@ -124,6 +136,9 @@ class AskApplicationTests {
         registry.add("spring.ai.openai.chat.timeout", () -> "2m");      // a busy server can be slow
         registry.add("ask.posts-url", () -> url + "/posts.json");
         registry.add("ask.favorites-url", () -> url + "/favorites.json");
+        registry.add("ask.about-url", () -> url + "/about.json");
+        registry.add("ask.projects-url", () -> url + "/projects.json");
+        registry.add("ask.tutorials-url", () -> url + "/tutorials.json");
         registry.add("ask.questions-per-hour", () -> 5);
     }
 
@@ -292,6 +307,34 @@ class AskApplicationTests {
         assertThat(ask("/", "Quais filmes?", "10.0.0.7")).contains("O Fernando recomenda Ela.");
         assertThat(requests.getFirst().at("/messages/0/content").toString()).contains("CREATE TABLE favorite");
         assertThat(requests.get(1).toString()).contains("Ela | 2013");
+    }
+
+    @Test
+    void answersWhoFernandoIs() throws Exception {
+        replies.add(sql("SELECT text FROM about WHERE lang = 'en' ORDER BY line"));
+        replies.add("Fernando studied at UNESP.");
+        assertThat(ask("/en/", "Who is Fernando?", "10.0.0.10")).contains("Fernando studied at UNESP.");
+        assertThat(requests.getFirst().at("/messages/0/content").toString()).contains("CREATE TABLE about", "who is Fernando Boaglio?");
+        assertThat(requests.get(1).toString()).contains("Bachelor from UNESP.").doesNotContain("Bacharel");
+        requests.clear();
+        replies.add(sql("SELECT text FROM about WHERE lang = 'pt' ORDER BY line"));
+        replies.add("Na Casa do Código: https://shop/spring-ai");
+        assertThat(ask("/", "Onde comprar o livro Spring AI?", "10.0.0.10")).contains("Na Casa do Código: https://shop/spring-ai");
+        assertThat(requests.getFirst().at("/messages/0/content").toString()).contains("livros", "onde comprar");
+        assertThat(requests.get(1).toString()).contains("Bacharel pela UNESP.", "2026 - Spring AI", "https://shop/spring-ai", "GitHub: https://github.com/boaglio", "where to buy a book");
+    }
+
+    @Test
+    void answersAboutTheProjectsAndTheTutorials() throws Exception {
+        replies.add(sql("SELECT name_en, description_en FROM project"));
+        replies.add("One project.");
+        assertThat(ask("/en/", "Which projects?", "10.0.0.11")).contains("One project.");
+        assertThat(requests.get(1).toString()).contains("Map | A map of the family.");
+        requests.clear();
+        replies.add(sql("SELECT title FROM tutorial WHERE lang = 'pt' UNION SELECT title FROM post WHERE lang = 'pt'"));
+        replies.add("Dois tutoriais.");
+        assertThat(ask("/", "Quais tutoriais?", "10.0.0.11")).contains("Dois tutoriais.");
+        assertThat(requests.get(1).toString()).contains("Oracle no Linux", "Olá <Java>").doesNotContain("Oracle on Linux");
     }
 
     @Test

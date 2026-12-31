@@ -19,12 +19,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.boaglio.ask.config.AskProperties;
+import com.boaglio.ask.dto.BlogAbout;
 import com.boaglio.ask.dto.BlogFavorite;
 import com.boaglio.ask.dto.BlogPost;
+import com.boaglio.ask.dto.BlogProject;
+import com.boaglio.ask.dto.BlogTutorial;
 
 class BlogDatabaseTest {
 
-    static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", "", Duration.ofHours(1), 2, 3);
+    static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", "", "", "", "", Duration.ofHours(1), 2, 3);
     static final BlogFavorite HER = new BlogFavorite("movie", 2013, "2013", "Ela", "Her", "Um sistema operacional.", "An operating system.");
     Instant now = Instant.parse("2026-12-30T23:59:00Z");
     final BlogDatabase database = new BlogDatabase(PROPS, new Clock() {
@@ -65,7 +68,7 @@ class BlogDatabaseTest {
         String url = (String) ReflectionTestUtils.getField(database, "url");
         String password = (String) ReflectionTestUtils.getField(database, "readerPassword");
         try (var connection = DriverManager.getConnection(url, "READER", password); var statement = connection.createStatement()) {
-            for (String sql : List.of("DELETE FROM post", "DELETE FROM favorite", "DROP TABLE post", "CREATE TABLE x (a INT)", "SELECT * FROM asked",
+            for (String sql : List.of("DELETE FROM post", "DELETE FROM favorite", "DELETE FROM about", "DELETE FROM project", "DELETE FROM tutorial", "DROP TABLE post", "CREATE TABLE x (a INT)", "SELECT * FROM asked",
                     "SELECT FILE_READ('/etc/hostname')", "SELECT * FROM CSVREAD('/etc/hostname')", "SHUTDOWN",
                     "CREATE ALIAS x FOR 'java.lang.System.exit'", "SCRIPT TO '" + System.getProperty("java.io.tmpdir") + "/x.sql'")) {
                 assertThatThrownBy(() -> statement.execute(sql)).as(sql).isInstanceOf(SQLException.class);
@@ -92,10 +95,17 @@ class BlogDatabaseTest {
     void aLostDatabaseComesBack() throws Exception {
         database.replacePosts(List.of(post("pt", "x", 2010)));
         database.replaceFavorites(List.of(HER));
+        database.replaceAbout(List.of(new BlogAbout("pt", "Um"), new BlogAbout("pt", "Dois"), new BlogAbout("en", "One")));
+        database.replaceProjects(List.of(new BlogProject("Mapa", "Map", "Um mapa", "A map")));
+        database.replaceTutorials(List.of(new BlogTutorial("pt", "/oracle/x/", "Qual Linux usar")));
         ((JdbcClient) ReflectionTestUtils.getField(database, "jdbc")).sql("SHUTDOWN IMMEDIATELY").update();
         assertThatThrownBy(() -> database.run("SELECT * FROM post")).isInstanceOf(SQLException.class);
         assertThat(database.run("SELECT * FROM post").rows()).hasSize(1);
         assertThat(database.run("SELECT name_en FROM favorite WHERE description_pt LIKE '%SISTEMA%'").rows()).containsExactly(List.of("Her"));
+        assertThat(database.run("SELECT text FROM about WHERE lang = 'pt' ORDER BY line").rows()).containsExactly(List.of("Um"), List.of("Dois"));
+        assertThat(database.run("SELECT name_pt FROM project").rows()).containsExactly(List.of("Mapa"));
+        assertThat(database.run("SELECT title FROM tutorial WHERE path LIKE '%ORACLE%' UNION SELECT title FROM post WHERE title LIKE '%oracle%'").rows())
+                .containsExactly(List.of("Qual Linux usar"));
     }
 
     @Test

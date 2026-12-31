@@ -22,13 +22,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.boaglio.ask.config.AskProperties;
+import com.boaglio.ask.dto.BlogAbout;
 import com.boaglio.ask.dto.BlogFavorite;
 import com.boaglio.ask.dto.BlogPost;
+import com.boaglio.ask.dto.BlogProject;
+import com.boaglio.ask.dto.BlogTutorial;
 import com.boaglio.ask.dto.QueryResult;
 
 /**
  * H2 in memory, with a copy of the public data of the blog. The app writes as the owner of the database; the SQL
- * written by the model runs as READER, a user that can only SELECT from the three tables of that copy.
+ * written by the model runs as READER, a user that can only SELECT from the tables of that copy.
  */
 @Component
 public class BlogDatabase {
@@ -58,6 +61,22 @@ public class BlogDatabase {
                 description_pt VARCHAR_IGNORECASE(2000) NOT NULL,
                 description_en VARCHAR_IGNORECASE(2000) NOT NULL
             );
+            CREATE TABLE about (                              -- who Fernando Boaglio is: studies, work, open source contributions, books and where to buy them, links of his social networks
+                lang VARCHAR(5) NOT NULL,                     -- the same text in 'pt' and in 'en'
+                line INT NOT NULL,                            -- order of the lines
+                text VARCHAR_IGNORECASE(5000) NOT NULL
+            );
+            CREATE TABLE project (                            -- projects that Fernando made: sites, a game
+                name_pt        VARCHAR_IGNORECASE(300) NOT NULL,
+                name_en        VARCHAR_IGNORECASE(300) NOT NULL,
+                description_pt VARCHAR_IGNORECASE(2000) NOT NULL,
+                description_en VARCHAR_IGNORECASE(2000) NOT NULL
+            );
+            CREATE TABLE tutorial (                           -- longer tutorials that are pages of the blog, not posts
+                lang  VARCHAR(5) NOT NULL,                    -- 'pt' = original, 'en' = English translation of an original
+                path  VARCHAR_IGNORECASE(700) NOT NULL,       -- may have the subject, such as /oracle/
+                title VARCHAR_IGNORECASE(500) NOT NULL
+            );
             """;
     public static final int MAX_ROWS = 50;
     private static final int TIMEOUT_SECONDS = 2;
@@ -75,6 +94,9 @@ public class BlogDatabase {
     private final Clock clock;
     private volatile List<BlogPost> posts = List.of();
     private volatile List<BlogFavorite> favorites = List.of();
+    private volatile List<BlogAbout> about = List.of();
+    private volatile List<BlogProject> projects = List.of();
+    private volatile List<BlogTutorial> tutorials = List.of();
 
     public BlogDatabase(AskProperties props, Clock clock) {
         this.props = props;
@@ -94,7 +116,7 @@ public class BlogDatabase {
         }
         jdbc.sql("CREATE TABLE asked (question VARCHAR(500) PRIMARY KEY, asked_on DATE, answer VARCHAR(5000))").update();
         jdbc.sql("CREATE USER reader PASSWORD '" + readerPassword + "'").update();
-        jdbc.sql("GRANT SELECT ON post, post_category, favorite TO reader").update();
+        jdbc.sql("GRANT SELECT ON post, post_category, favorite, about, project, tutorial TO reader").update();
     }
 
     /** Replaces all the posts; a query that runs meanwhile still sees the old ones. */
@@ -124,6 +146,42 @@ public class BlogDatabase {
             for (BlogFavorite f : favorites) {
                 jdbc.sql("INSERT INTO favorite VALUES (?, ?, ?, ?, ?, ?, ?)").params(f.type(), f.year(), f.years(), f.namePt(),
                         f.nameEn(), f.descriptionPt(), f.descriptionEn()).update();
+            }
+        });
+    }
+
+    public synchronized void replaceAbout(List<BlogAbout> about) {
+        this.about = about;
+        transaction.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM asked").update();
+            jdbc.sql("DELETE FROM about").update();
+            int line = 0;
+            for (BlogAbout a : about) {
+                line++;
+                jdbc.sql("INSERT INTO about VALUES (?, ?, ?)").params(a.lang(), line, a.text()).update();
+            }
+        });
+    }
+
+    public synchronized void replaceProjects(List<BlogProject> projects) {
+        this.projects = projects;
+        transaction.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM asked").update();
+            jdbc.sql("DELETE FROM project").update();
+            for (BlogProject p : projects) {
+                jdbc.sql("INSERT INTO project VALUES (?, ?, ?, ?)")
+                        .params(p.namePt(), p.nameEn(), p.descriptionPt(), p.descriptionEn()).update();
+            }
+        });
+    }
+
+    public synchronized void replaceTutorials(List<BlogTutorial> tutorials) {
+        this.tutorials = tutorials;
+        transaction.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM asked").update();
+            jdbc.sql("DELETE FROM tutorial").update();
+            for (BlogTutorial t : tutorials) {
+                jdbc.sql("INSERT INTO tutorial VALUES (?, ?, ?)").params(t.lang(), t.path(), t.title()).update();
             }
         });
     }
@@ -197,6 +255,9 @@ public class BlogDatabase {
             create();
             replacePosts(posts);
             replaceFavorites(favorites);
+            replaceAbout(about);
+            replaceProjects(projects);
+            replaceTutorials(tutorials);
         }
     }
 

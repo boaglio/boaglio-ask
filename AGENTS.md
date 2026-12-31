@@ -30,16 +30,16 @@ place of Groq.
 | `web/AskController.java` | the only page, `/` (Portuguese) and `/en/` (English) |
 | `web/StatusController.java` | `/v1`: public JSON with uptime, versions, model, status of Groq, questions, cache hits, queries and tokens used on Groq |
 | `web/SecurityHeaders.java` | Content-Security-Policy and other headers |
-| `service/AskService.java` | the steps of a question: known answer, limit, SQL, second try, sentence |
+| `service/AskService.java` | the steps of a question; `README.md` has them in a diagram: change both |
 | `service/QuestionLimit.java` | questions by address and by day |
-| `service/PostsLoader.java` | copy of `/posts.json` and `/favorites.json` of the blog |
+| `service/PostsLoader.java` | copy of the public data of the blog: `/posts.json`, `/tutorials.json`, `/projects.json`, `/favorites.json`, `/about.json` |
 | `groq/SqlWriter.java` | the prompts and the calls to the model |
 | `groq/GroqPause.java` | no calls to Groq for some time after it reaches a limit |
 | `groq/GroqLog.java` | logs the requests to Groq and its responses |
 | `groq/TokenCounter.java` | tokens used on Groq, for `/v1` |
 | `database/BlogDatabase.java` | tables, the two H2 users, queries and saved answers |
 | `database/SqlCheck.java` | what the SQL of the model may have |
-| `dto/` | records that only carry data: `BlogPost` and `BlogFavorite` (from the blog), `GeneratedSql` (from the model), `QueryResult`, `Reply` (for the page), `Status` and `Tokens` (`/v1`) |
+| `dto/` | records that only carry data: `Blog*` (from the blog), `GeneratedSql` (from the model), `QueryResult`, `Reply` (for the page), `Status` and `Tokens` (`/v1`) |
 | `src/main/resources/application.yaml` | all the settings, with their environment variables |
 | `src/main/resources/templates/index.html`, `static/` | the page, its CSS and its script |
 | `deploy/` | script for the server, systemd service, examples of the env files |
@@ -54,7 +54,7 @@ place of Groq.
   `SqlCheck` change, change the ones in `SqlWriter.rules()` too.
 - **Prompts use messages, not the text methods of `ChatClient`**: those are templates, and a reader may type `{`.
 - **`GROQ_MODEL` must support strict structured outputs.**
-- **`BlogPost` and `BlogFavorite` have the same fields as `PostData` and `FavoriteData`** in `PostDataController.java` of the blog (repository `boaglio-com`).
+- **The `Blog*` records have the same fields as `PostData`, `TutorialData`, `ProjectData`, `FavoriteData` and `AboutData`** in `PostDataController.java` of the blog (repository `boaglio-com`).
   Only data that is already public in the blog comes here. For a new field, deploy the blog first.
 - **The page doesn't mention SQL or H2**, nor show the query or its rows, also in the errors: the owner wants only the answer.
 - **`/v1` is public**: nothing about questions, readers, keys or the server goes there. Its fields don't change name.

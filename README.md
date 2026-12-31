@@ -1,19 +1,61 @@
 # ask.boaglio.com – Ask my blog
 
-A reader asks a question about the posts, or the favorite tech movies and series, of [boaglio.com](https://boaglio.com), in Portuguese (`/`) or English (`/en/`). A model on Groq writes
+A reader asks a question about [boaglio.com](https://boaglio.com), its posts, tutorials, projects, favorite tech movies and series and author, in Portuguese (`/`) or English (`/en/`). A model on Groq writes
 the SQL, H2 runs it, and the model turns the rows into the answer. The page is a chat and shows only the answers;
 each question is independent, the server keeps no conversation.
 Java 25, Spring Boot 4.2, Spring AI 2.1, H2 in memory. Live at <https://ask.boaglio.com>.
 
 ## How it works
 
-1. `PostsLoader` copies `/posts.json` and `/favorites.json` (series and movies) of the blog to H2, at the start and every hour. Only data that is already public.
-2. `SqlWriter` sends the question, the tables and the categories to Groq, which answers with a `GeneratedSql` record
-   (structured output). SQL that fails gets one more try, with the error.
-3. `BlogDatabase` runs the SQL, and `SqlWriter` asks for the answer in words, from the rows.
-4. A repeated question, on the same day and with the same posts, uses the saved answer and doesn't call Groq.
+`PostsLoader` copies `/posts.json`, `/tutorials.json`, `/projects.json`, `/favorites.json` (series and movies) and `/about.json`
+(who Fernando is) of the blog to H2, at the start and every hour. Only data that is already public. Then, for each question:
 
-One question makes two calls to Groq, or three when the first SQL fails.
+```mermaid
+flowchart TD
+    Q(["Question"]) --> V{"Empty, or more than<br/>200 letters?"}
+    V -- "yes" --> E1["Message: write or shorten it"]
+    V -- "no" --> L{"Posts loaded?"}
+    L -- "no" --> E2["Message: try again in a minute"]
+    L -- "yes" --> C{"Answer saved today?"}
+    C -- "yes: cache hit" --> A(["Answer"])
+    C -- "no: cache miss" --> P{"GroqPause: waiting<br/>after a limit of Groq?"}
+    P -- "yes" --> E3["Message: the AI reached its limit"]
+    P -- "no" --> K{"QuestionLimit: too many<br/>from this address or today?"}
+    K -- "yes" --> E4["Message: no more questions for now"]
+    K -- "no" --> G1["Groq writes the SQL<br/>from the question, the tables and the categories"]
+    G1 --> I{"Can the tables<br/>answer it?"}
+    I -- "no" --> E5["Message: I can't answer that"]
+    I -- "yes" --> S{"SqlCheck:<br/>is the SQL allowed?"}
+    S -- "yes" --> H{"H2 runs it as READER:<br/>2 seconds, 50 rows. Worked?"}
+    S -- "no" --> R{"First try?"}
+    H -- "no" --> R
+    R -- "yes: Groq gets the error" --> G1
+    R -- "no" --> E6["Message: ask in another way"]
+    H -- "yes" --> G2["Groq writes the answer<br/>from the rows"]
+    G2 --> M["Save the answer for today"]
+    M --> A
+```
+
+If a call to Groq fails, the reader gets a message; when the reason is a limit of Groq, `GroqPause` also starts.
+
+One question makes two calls to Groq, or three when the first SQL fails, and none on a cache hit. Saved answers are
+forgotten on the next day, when the data of the blog changes and with a restart. `AskService` has these steps, `SqlWriter`
+the prompts, and `BlogDatabase` the tables and the saved answers.
+
+### What it can answer
+
+Only what the tables have. For anything else the model says that it is not possible, and the reader gets "I can't answer that".
+
+| Table | Questions about |
+|-------|-----------------|
+| `post`, `post_category` | titles, dates, categories, number of comments and length of the posts; not their text |
+| `tutorial` | titles and subjects of the tutorials that are pages of the blog |
+| `project` | what each project of Fernando is |
+| `favorite` | tech movies and series that Fernando recommends |
+| `about` | who Fernando is: studies, work, open source contributions, books and where to buy them, and social networks, from the about page and the menu of the blog |
+
+When a good question is refused, look for its `Groq response` with `"possible":false` in the [logs](#logs): the tables don't
+have the data, or the rules in `SqlWriter` don't explain where it is.
 
 ## Status
 
@@ -69,7 +111,7 @@ more call between them, with the error. A repeated question uses the saved answe
 
 | Message | |
 |---------|-|
-| `posts loaded from`, `series and movies loaded from` | the copy of the blog changed |
+| `posts loaded from`, `items loaded from` | the copy of the blog changed |
 | `Cache hit` | the question has a saved answer: Groq is not called |
 | `Cache miss` | it doesn't: the app calls Groq, if no limit was reached |
 | `Query refused or wrong, trying again` | the first SQL failed |
@@ -90,7 +132,7 @@ The SQL comes from a model that reads what a stranger typed, so nothing in it is
 
 - `SqlCheck` accepts one `SELECT`, functions from a list, and at most two tables. A new function goes in that list, if
   it can't use much memory or CPU.
-- The query runs as an H2 user that can only read the three tables with the data of the blog, for 2 seconds, with 50 rows, two at a time.
+- The query runs as an H2 user that can only read the tables with the data of the blog, for 2 seconds, with 50 rows, two at a time.
 - H2 loses a database in memory when the memory ends: `BlogDatabase` creates it again from the data already loaded.
 - `QuestionLimit`: questions by address in an hour and for everybody in a day. It starts again from zero with a restart.
   Set a spending limit in the Groq console too.
@@ -104,7 +146,7 @@ mvn test                                       # no internet needed: a local ser
 mvn spring-boot:run                            # http://localhost:8087, with the posts of boaglio.com
 ```
 
-Add `POSTS_URL=http://localhost:8080/posts.json` to read the posts of a local blog, and `FAVORITES_URL` for its series and movies. All the settings are in
+Add `POSTS_URL=http://localhost:8080/posts.json` to read the posts of a local blog, and `TUTORIALS_URL`, `PROJECTS_URL`, `FAVORITES_URL` and `ABOUT_URL` for the rest. All the settings are in
 `application.yaml`; `GROQ_MODEL` must be a model with [strict structured outputs](https://console.groq.com/docs/structured-outputs).
 
 ## Production

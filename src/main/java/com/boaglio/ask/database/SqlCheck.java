@@ -38,7 +38,7 @@ final class SqlCheck {
     private static final Set<String> REFUSED = Set.of("WITH", "RECURSIVE", "REGEXP", "RLIKE", "INTO", "UPDATE", "INFORMATION_SCHEMA",
             "ASKED", "VALUES", "TABLE", "CALL");
 
-    private static final Set<String> TABLES = Set.of("POST", "POST_CATEGORY", "FAVORITE");
+    private static final Set<String> TABLES = Set.of("POST", "POST_CATEGORY", "FAVORITE", "ABOUT", "PROJECT", "TUTORIAL");
 
     private SqlCheck() {}
 

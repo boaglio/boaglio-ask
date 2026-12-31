@@ -15,7 +15,7 @@ import com.boaglio.ask.config.AskProperties;
 class QuestionLimitTest {
 
     /** 2 an hour, 3 a day. */
-    static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", "", Duration.ofHours(1), 2, 3);
+    static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", "", "", "", "", Duration.ofHours(1), 2, 3);
     Instant now = Instant.parse("2026-12-30T10:00:00Z");
     final QuestionLimit limit = new QuestionLimit(PROPS, new Clock() {
         @Override public ZoneId getZone() { return ZoneOffset.UTC; }
