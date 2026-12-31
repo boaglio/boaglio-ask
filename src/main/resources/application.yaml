@@ -25,7 +25,7 @@ spring:
 
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
-  port: ${SERVER_PORT:8086}
+  port: ${SERVER_PORT:8087}
   # the address of the reader (limit of questions) comes from the web server, in X-Forwarded-For; only a local proxy is trusted
   forward-headers-strategy: native
   compression:

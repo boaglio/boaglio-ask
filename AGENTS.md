@@ -14,7 +14,7 @@ No database on disk, no login, no Spring Security, no frontend build. This repos
 ```bash
 mvn test                               # everything; no internet needed once Maven has the dependencies
 mvn test -Dtest=SqlCheckTest           # one class
-mvn spring-boot:run                    # http://localhost:8086
+mvn spring-boot:run                    # http://localhost:8087
 POSTS_URL=http://localhost:8080/posts.json mvn spring-boot:run    # with the posts of a local blog
 ```
 
@@ -69,5 +69,5 @@ place of Groq.
   doesn't answer. After a change in `boaglio-ask.service` or in the env files, run `deploy/deploy.sh install` first; it
   never overwrites the env files.
 - `deploy.sh` looks for `ask.boaglio.com` in the page to know that the app is healthy: keep that name in `index.html`.
-- The Apache files are in `boaglio-com` (`deploy/apache/ask.boaglio.com*.conf`). The proxy uses port 8086, the same as
+- The Apache files are in `boaglio-com` (`deploy/apache/ask.boaglio.com*.conf`). The proxy uses port 8087, the same as
   `SERVER_PORT`, and must send only the real address in `X-Forwarded-For`: `QuestionLimit` counts by it.

@@ -29,7 +29,7 @@ The SQL comes from a model that reads what a stranger typed, so nothing in it is
 
 ```bash
 mvn test                                       # no internet needed: a local server is the blog and Groq
-mvn spring-boot:run                            # http://localhost:8086, with the posts of boaglio.com
+mvn spring-boot:run                            # http://localhost:8087, with the posts of boaglio.com
 ```
 
 Add `POSTS_URL=http://localhost:8080/posts.json` to read the posts of a local blog. All the settings are in
@@ -37,7 +37,7 @@ Add `POSTS_URL=http://localhost:8080/posts.json` to read the posts of a local bl
 
 ## Production
 
-A systemd service, `boaglio-ask`, on `127.0.0.1:8086`, behind a web server with TLS. It needs Java 25 and Maven.
+A systemd service, `boaglio-ask`, on `127.0.0.1:8087`, behind a web server with TLS. It needs Java 25 and Maven.
 On the server, as root, in the git clone:
 
 ```bash
