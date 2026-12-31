@@ -28,13 +28,14 @@ place of Groq.
 | `src/main/java/com/boaglio/ask/` | `AskApplication`; the packages below are in it |
 | `config/` | `AskConfig` (clock, language of the URL) and `AskProperties` (settings `ask.*`) |
 | `web/AskController.java` | the only page, `/` (Portuguese) and `/en/` (English) |
-| `web/StatusController.java` | `/v1`: public JSON with uptime, versions, model, status of Groq, questions, queries and tokens used on Groq |
+| `web/StatusController.java` | `/v1`: public JSON with uptime, versions, model, status of Groq, questions, cache hits, queries and tokens used on Groq |
 | `web/SecurityHeaders.java` | Content-Security-Policy and other headers |
 | `service/AskService.java` | the steps of a question: known answer, limit, SQL, second try, sentence |
 | `service/QuestionLimit.java` | questions by address and by day |
 | `service/PostsLoader.java` | copy of `/posts.json` and `/favorites.json` of the blog |
 | `groq/SqlWriter.java` | the prompts and the calls to the model |
 | `groq/GroqPause.java` | no calls to Groq for some time after it reaches a limit |
+| `groq/GroqLog.java` | logs the requests to Groq and its responses |
 | `groq/TokenCounter.java` | tokens used on Groq, for `/v1` |
 | `database/BlogDatabase.java` | tables, the two H2 users, queries and saved answers |
 | `database/SqlCheck.java` | what the SQL of the model may have |
@@ -57,6 +58,8 @@ place of Groq.
   Only data that is already public in the blog comes here. For a new field, deploy the blog first.
 - **The page doesn't mention SQL or H2**, nor show the query or its rows, also in the errors: the owner wants only the answer.
 - **`/v1` is public**: nothing about questions, readers, keys or the server goes there. Its fields don't change name.
+- **The log has the questions and the answers, but never the address of the reader or the keys.** Text of a reader or of the
+  model is one line there: use `GroqLog.oneLine`.
 - **Questions are asked only with POST**, so that crawlers don't spend anything.
 - **No inline script or style**: the Content-Security-Policy blocks them. No cookies or sessions either.
 - **Packages depend in one direction**: `web` → `service` → `groq` → `database` → `dto` (skipping one is fine). All

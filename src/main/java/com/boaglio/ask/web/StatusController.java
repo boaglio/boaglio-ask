@@ -48,7 +48,8 @@ public class StatusController {
         Duration uptime = Duration.ofMillis(ManagementFactory.getRuntimeMXBean().getUptime());
         long retry = pause.secondsLeft();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Status(format(uptime), buildVersion,
-                SpringBootVersion.getVersion(), springAiVersion, model, retry == 0 ? "open" : "closed", retry, service.questions(), database.requests(), counter.tokens()));
+                SpringBootVersion.getVersion(), springAiVersion, model, retry == 0 ? "open" : "closed", retry, service.questions(), service.cacheHits(),
+                database.requests(), counter.tokens()));
     }
 
     static String format(Duration d) {

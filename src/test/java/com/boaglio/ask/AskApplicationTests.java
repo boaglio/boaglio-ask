@@ -24,9 +24,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -46,6 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** The whole app with a local server in place of the blog and of Groq: the JSON of both goes through the real clients. */
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class AskApplicationTests {
 
     static final JsonMapper JSON = new JsonMapper();
@@ -249,10 +253,36 @@ class AskApplicationTests {
         ask("/en/", " ", "10.0.0.5");
         JsonNode after = readStatus();
         assertThat(after.at("/questions").asLong() - before.at("/questions").asLong()).isEqualTo(3);
+        assertThat(after.at("/cacheHits").asLong(-1) - before.at("/cacheHits").asLong(-1)).isEqualTo(1);
         assertThat(after.at("/databaseRequests").asLong() - before.at("/databaseRequests").asLong()).isEqualTo(1);
         assertThat(after.at("/tokens/total").asLong() - before.at("/tokens/total").asLong()).isEqualTo(242);
         assertThat(after.at("/tokens/requests").asLong() - before.at("/tokens/requests").asLong()).isEqualTo(2);
         assertThat(after.at("/tokens/averagePerRequest").asLong()).isEqualTo(121);
+    }
+
+    @Test
+    void logsTheCallsToGroq(CapturedOutput output) throws Exception {
+        replies.add(sql("SELECT title FROM post WHERE lang = 'pt'"));
+        replies.add("First line.\nSecond line.");
+        ask("/en/", "What is in the log?", "10.0.0.8");
+        ask("/en/", "And when it fails?", "10.0.0.8");
+
+        assertThat(output.getOut()).containsPattern("Groq request \\d+: user: What is in the log\\?")
+                .containsPattern("Groq response \\d+ \\(\\d+ ms, 121 tokens, (?i:stop)\\): \\{.*SELECT title FROM post")
+                .containsPattern("Groq request \\d+: user: Question: What is in the log\\?\\\\n\\\\nRows:\\\\ntitle\\\\nOlá")
+                .contains("First line.\\nSecond line.")
+                .containsPattern("Groq error \\d+ \\(\\d+ ms\\): .*no reply")
+                .doesNotContain("10.0.0.8", "test-key", "CREATE TABLE post");
+    }
+
+    @Test
+    void logsIfTheAnswerWasSaved(CapturedOutput output) throws Exception {
+        replies.add(sql("SELECT title FROM post WHERE lang = 'pt'"));
+        replies.add("Saved.");
+        ask("/en/", "Is it \u2028 saved?", "10.0.0.9");
+        assertThat(output.getOut()).contains("Cache miss: Is it \\n saved?").doesNotContain("Cache hit");
+        ask("/en/", "is it \u2028 SAVED?", "10.0.0.9");
+        assertThat(output.getOut()).containsOnlyOnce("Cache miss").contains("Cache hit: is it \\n SAVED?").doesNotContain("10.0.0.9");
     }
 
     @Test

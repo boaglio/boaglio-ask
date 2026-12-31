@@ -25,8 +25,8 @@ public class SqlWriter {
     private final ChatClient chat;
     private final BlogDatabase database;
 
-    public SqlWriter(ChatClient.Builder builder, BlogDatabase database, TokenCounter counter) {
-        this.chat = builder.defaultAdvisors(counter).build();
+    public SqlWriter(ChatClient.Builder builder, BlogDatabase database, TokenCounter counter, GroqLog log) {
+        this.chat = builder.defaultAdvisors(counter, log).build();
         this.database = database;
     }
 

@@ -12,6 +12,7 @@ import com.boaglio.ask.database.BlogDatabase;
 import com.boaglio.ask.dto.GeneratedSql;
 import com.boaglio.ask.dto.QueryResult;
 import com.boaglio.ask.dto.Reply;
+import com.boaglio.ask.groq.GroqLog;
 import com.boaglio.ask.groq.GroqPause;
 import com.boaglio.ask.groq.SqlWriter;
 
@@ -26,6 +27,7 @@ public class AskService {
     private final QuestionLimit limit;
     private final GroqPause pause;
     private final AtomicLong questions = new AtomicLong();
+    private final AtomicLong cacheHits = new AtomicLong();
 
     public AskService(BlogDatabase database, SqlWriter writer, QuestionLimit limit, GroqPause pause) {
         this.database = database;
@@ -49,8 +51,11 @@ public class AskService {
         var known = database.findKnown(key);
         if (known.isPresent()) {
             questions.incrementAndGet();
+            cacheHits.incrementAndGet();
+            log.info("Cache hit: {}", GroqLog.oneLine(question));
             return new Reply(null, known.get());
         }
+        log.info("Cache miss: {}", GroqLog.oneLine(question));
         if (pause.active()) {      // before the limit: a question that nobody tries to answer doesn't count
             return Reply.error("error.pause");
         }
@@ -66,6 +71,11 @@ public class AskService {
         return questions.get();
     }
 
+    /** Questions answered with a saved answer, without Groq. */
+    public long cacheHits() {
+        return cacheHits.get();
+    }
+
     private Reply askTheModel(String question, String key, Locale locale) {
         String sql = null;
         QueryResult result;
@@ -78,7 +88,7 @@ public class AskService {
             try {
                 result = database.run(sql);
             } catch (SQLException e) {
-                log.info("Query refused or wrong, trying again: {} [{}]", e.getMessage(), sql);
+                log.info("Query refused or wrong, trying again: {} [{}]", GroqLog.oneLine(e.getMessage()), GroqLog.oneLine(sql));
                 generated = writer.fix(question, sql, e.getMessage());
                 if (refused(generated)) {
                     return Reply.error("error.impossible");
@@ -87,7 +97,7 @@ public class AskService {
                 result = database.run(sql);
             }
         } catch (SQLException e) {
-            log.warn("No good query for \"{}\": {} [{}]", question, e.getMessage(), sql);
+            log.warn("No good query for \"{}\": {} [{}]", GroqLog.oneLine(question), GroqLog.oneLine(e.getMessage()), GroqLog.oneLine(sql));
             return Reply.error("error.query");
         } catch (RuntimeException e) {     // Groq is down, refuses the key or its own limit is over
             if (pause.startIfLimit(e)) {

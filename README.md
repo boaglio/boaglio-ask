@@ -12,8 +12,7 @@ Java 25, Spring Boot 4.2, Spring AI 2.1, H2 in memory. Live at <https://ask.boag
 3. `BlogDatabase` runs the SQL, and `SqlWriter` asks for the answer in words, from the rows.
 4. A repeated question, on the same day and with the same posts, uses the saved answer and doesn't call Groq.
 
-One question makes two calls to Groq, or three when the first SQL fails. To see the SQL in the log, start the app with
-`LOGGING_LEVEL_COM_BOAGLIO_ASK=debug`.
+One question makes two calls to Groq, or three when the first SQL fails.
 
 ## Status
 
@@ -29,6 +28,7 @@ One question makes two calls to Groq, or three when the first SQL fails. To see 
   "groqStatus": "open",
   "groqRetryInSeconds": 0,
   "questions": 12,
+  "cacheHits": 2,
   "databaseRequests": 10,
   "tokens": { "total": 24200, "requests": 20, "averagePerRequest": 1210 }
 }
@@ -37,10 +37,51 @@ One question makes two calls to Groq, or three when the first SQL fails. To see 
 - `groqStatus`: `open`, or `closed` after Groq says that a limit was reached. `groqRetryInSeconds` is the time until the app
   can call it again. Other problems of Groq, such as a wrong key, don't close it.
 - `questions`: accepted questions, also the repeated ones that use a saved answer; not the ones over a limit.
+- `cacheHits`: the ones of `questions` that used a saved answer, without calling Groq.
 - `databaseRequests`: queries written by the model that ran in H2, also the ones that failed there.
 - `tokens.requests`: calls to Groq, not questions.
 
 Everything is counted in memory: a restart or a deploy starts it again.
+
+## Logs
+
+The app writes to the console, and on the server systemd keeps it in the journal:
+
+```bash
+deploy/deploy.sh logs                                     # last 100 lines and the new ones, in the git clone
+journalctl -u boaglio-ask --since today                   # from any folder
+journalctl -u boaglio-ask --since today | grep "Groq "    # only the calls to Groq
+journalctl -u boaglio-ask --since today | grep -E "WARN|ERROR"
+```
+
+Each call to Groq has a request and a response (or an error) with the same number, which starts again with a restart:
+
+```
+Groq request 7: user: Qual o post mais longo?
+Groq response 7 (612 ms, 1930 tokens, STOP): {"possible":true,"sql":"SELECT title, words FROM post ..."}
+Groq request 8: user: Question: Qual o post mais longo?\n\nRows:\ntitle | words\n...
+Groq response 8 (430 ms, 310 tokens, STOP): O post mais longo é ...
+```
+
+The first response of a question has the SQL, and its second request has the rows. When the first SQL fails, there is one
+more call between them, with the error. A repeated question uses the saved answer: it has only `Cache hit`.
+
+| Message | |
+|---------|-|
+| `posts loaded from`, `series and movies loaded from` | the copy of the blog changed |
+| `Cache hit` | the question has a saved answer: Groq is not called |
+| `Cache miss` | it doesn't: the app calls Groq, if no limit was reached |
+| `Query refused or wrong, trying again` | the first SQL failed |
+| `No good query for` | the second one failed too |
+| `Groq error` | no answer from Groq: down, wrong key or a limit |
+| `Groq reached a limit, no calls for` | new questions wait, see `GroqPause` |
+
+Settings, in `/etc/boaglio-ask/boaglio-ask.env` on the server, and then `systemctl restart boaglio-ask`:
+
+- `LOGGING_LEVEL_COM_BOAGLIO_ASK=debug`: also the system prompt (rules, tables and categories) of each call, which is long.
+- `LOGGING_LEVEL_COM_BOAGLIO_ASK_GROQ=warn`: no requests and responses, only the errors.
+
+The log has what the readers write, but not their addresses. The logs of the tests are in `target/surefire-reports/*-output.txt`.
 
 ## Protections
 
