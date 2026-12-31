@@ -3,6 +3,7 @@ package com.boaglio.ask;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,11 +67,13 @@ public class BlogDatabase {
     private final Semaphore running = new Semaphore(2);
     private final AtomicLong requests = new AtomicLong();
     private final AskProperties props;
+    private final Clock clock;
     private volatile List<BlogPost> posts = List.of();
     private volatile List<BlogFavorite> favorites = List.of();
 
-    public BlogDatabase(AskProperties props) {
+    public BlogDatabase(AskProperties props, Clock clock) {
         this.props = props;
+        this.clock = clock;
         // DB_CLOSE_DELAY keeps the database without connections; only the owner has the right to set it
         var owner = new DriverManagerDataSource(url + ";DB_CLOSE_DELAY=-1", "OWNER", UUID.randomUUID().toString());
         jdbc = JdbcClient.create(owner);
@@ -204,11 +207,11 @@ public class BlogDatabase {
     /** Answer already given, only from today: "this year" or "last month" change with the date. */
     public Optional<String> findKnown(String question) {
         return jdbc.sql("SELECT answer FROM asked WHERE question = ? AND asked_on = ?")
-                .params(question, LocalDate.now()).query(String.class).optional();
+                .params(question, LocalDate.now(clock)).query(String.class).optional();
     }
 
     public void saveKnown(String question, String answer) {
-        jdbc.sql("DELETE FROM asked WHERE asked_on <> ?").param(LocalDate.now()).update();
-        jdbc.sql("MERGE INTO asked VALUES (?, ?, ?)").params(question, LocalDate.now(), answer).update();
+        jdbc.sql("DELETE FROM asked WHERE asked_on <> ?").param(LocalDate.now(clock)).update();
+        jdbc.sql("MERGE INTO asked VALUES (?, ?, ?)").params(question, LocalDate.now(clock), answer).update();
     }
 }

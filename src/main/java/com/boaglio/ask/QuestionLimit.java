@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Limits the calls to Groq: by address in an hour, and for everybody in a day. In memory: a restart starts again from zero. */
@@ -19,12 +18,7 @@ public class QuestionLimit {
     private LocalDate day;
     private int today;
 
-    @Autowired
-    public QuestionLimit(AskProperties props) {
-        this(props, Clock.systemDefaultZone());
-    }
-
-    QuestionLimit(AskProperties props, Clock clock) {
+    public QuestionLimit(AskProperties props, Clock clock) {
         this.props = props;
         this.clock = clock;
     }

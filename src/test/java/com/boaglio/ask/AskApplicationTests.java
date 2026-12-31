@@ -12,7 +12,9 @@ import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -24,7 +26,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -53,6 +58,16 @@ class AskApplicationTests {
     static final List<JsonNode> requests = new CopyOnWriteArrayList<>();
     static volatile boolean limitReached;
     static final HttpServer server = server();
+
+    /** Stopped: a new day forgets the saved answers and a new hour the limit, also in the middle of a test. */
+    @TestConfiguration
+    static class StoppedClock {
+        @Bean
+        @Primary
+        Clock stoppedClock() {
+            return Clock.fixed(Instant.parse("2026-12-30T10:00:00Z"), ZoneOffset.UTC);
+        }
+    }
 
     @Autowired MockMvc mvc;
     @Autowired PostsLoader loader;
@@ -99,6 +114,7 @@ class AskApplicationTests {
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
         registry.add("spring.ai.openai.base-url", () -> url + "/openai/v1");
         registry.add("spring.ai.openai.api-key", () -> "test-key");
+        registry.add("spring.ai.openai.chat.timeout", () -> "2m");      // a busy server can be slow
         registry.add("ask.posts-url", () -> url + "/posts.json");
         registry.add("ask.favorites-url", () -> url + "/favorites.json");
         registry.add("ask.questions-per-hour", () -> 5);
@@ -249,7 +265,7 @@ class AskApplicationTests {
     void aLimitOfGroqStopsTheCallsForSomeTime() throws Exception {
         replies.add(sql("SELECT COUNT(*) AS total FROM post"));
         replies.add("Known answer.");
-        ask("/en/", "Before the limit", "10.0.0.6");
+        assertThat(ask("/en/", "Before the limit", "10.0.0.6")).contains("Known answer.");
         assertThat(readStatus().at("/groqStatus").asString()).isEqualTo("open");
         assertThat(readStatus().at("/groqRetryInSeconds").asLong(-1)).isZero();
 
@@ -258,7 +274,7 @@ class AskApplicationTests {
         assertThat(ask("/en/", "Limit?", "10.0.0.6")).contains("The AI reached its limit");
         assertThat(requests).hasSize(1);
         assertThat(readStatus().at("/groqStatus").asString()).isEqualTo("closed");
-        assertThat(readStatus().at("/groqRetryInSeconds").asLong()).isBetween(1400L, 1500L);
+        assertThat(readStatus().at("/groqRetryInSeconds").asLong()).isEqualTo(1500);
 
         // more than the 5 questions of an address: they don't call Groq, and don't count
         for (int i = 0; i < 6; i++) {
@@ -268,7 +284,7 @@ class AskApplicationTests {
         assertThat(requests).hasSize(1);
 
         limitReached = false;
-        ReflectionTestUtils.setField(pause, "until", Instant.now());
+        ReflectionTestUtils.setField(pause, "until", Instant.EPOCH);
         replies.add(sql("SELECT COUNT(*) AS total FROM post"));
         replies.add("It is back.");
         assertThat(ask("/en/", "Back?", "10.0.0.6")).contains("It is back.");

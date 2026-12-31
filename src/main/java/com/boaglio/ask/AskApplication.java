@@ -1,5 +1,6 @@
 package com.boaglio.ask;
 
+import java.time.Clock;
 import java.util.Locale;
 
 import org.springframework.boot.SpringApplication;
@@ -22,6 +23,12 @@ public class AskApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(AskApplication.class, args);
+    }
+
+    /** A bean, so that the tests don't depend on the time of the day. */
+    @Bean
+    Clock clock() {
+        return Clock.systemDefaultZone();
     }
 
     /** The language comes from the URL, as in the blog: /en/ is English, everything else is Portuguese. */

@@ -62,6 +62,7 @@ place of Groq.
 
 - `AskApplicationTests`: the whole app, with a local HTTP server as the blog and Groq. `BlogDatabaseTest`: the
   protections of H2. `SqlCheckTest`, `QuestionLimitTest` and `GroqPauseTest`: unit tests.
+- Time comes from the `Clock` bean, which is stopped in `AskApplicationTests`: the server can run the tests at midnight.
 - Their logs are in `target/surefire-reports/*-output.txt`, not on the screen: errors there are normal, some tests make
   Groq fail on purpose.
 - They don't check if the model writes good SQL: after a change in the prompts, tell the owner to try the

@@ -5,8 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -18,7 +22,12 @@ class BlogDatabaseTest {
 
     static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", "", Duration.ofHours(1), 2, 3);
     static final BlogFavorite HER = new BlogFavorite("movie", 2013, "2013", "Ela", "Her", "Um sistema operacional.", "An operating system.");
-    final BlogDatabase database = new BlogDatabase(PROPS);
+    Instant now = Instant.parse("2026-12-30T23:59:00Z");
+    final BlogDatabase database = new BlogDatabase(PROPS, new Clock() {
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return this; }
+        @Override public Instant instant() { return now; }
+    });
 
     static BlogPost post(String lang, String title, int year, BlogPost.Category... categories) {
         return new BlogPost(lang, "/" + year + "/" + title.length() + "/", title, LocalDate.of(year, 3, 1), 2, 100, List.of(categories));
@@ -83,6 +92,14 @@ class BlogDatabaseTest {
         assertThatThrownBy(() -> database.run("SELECT * FROM post")).isInstanceOf(SQLException.class);
         assertThat(database.run("SELECT * FROM post").rows()).hasSize(1);
         assertThat(database.run("SELECT name_en FROM favorite WHERE description_pt LIKE '%SISTEMA%'").rows()).containsExactly(List.of("Her"));
+    }
+
+    @Test
+    void knownAnswersAreForgottenAtMidnight() {
+        database.saveKnown("pt:x", "um");
+        assertThat(database.findKnown("pt:x")).contains("um");
+        now = now.plusSeconds(60);
+        assertThat(database.findKnown("pt:x")).isEmpty();
     }
 
     @Test
