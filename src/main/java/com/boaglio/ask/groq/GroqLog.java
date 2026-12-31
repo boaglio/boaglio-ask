@@ -30,9 +30,9 @@ public class GroqLog implements CallAdvisor {
         long call = calls.incrementAndGet();
         var messages = request.prompt().getInstructions();
         if (log.isDebugEnabled()) {
-            messages.stream().filter(GroqLog::isSystem).forEach(m -> log.debug("Groq system prompt {}: {}", call, oneLine(m.getText())));
+            messages.stream().filter(GroqLog::isSystem).forEach(m -> log.debug("Groq system prompt #{}: {}", call, oneLine(m.getText())));
         }
-        log.info("Groq request {}: {}", call, messages.stream().filter(m -> !isSystem(m))
+        log.info("Groq request #{}: {}", call, messages.stream().filter(m -> !isSystem(m))
                 .map(m -> m.getMessageType().getValue() + ": " + oneLine(m.getText())).collect(Collectors.joining(" || ")));
         long start = System.nanoTime();
         try {
@@ -40,18 +40,18 @@ public class GroqLog implements CallAdvisor {
             logResponse(call, millisSince(start), response.chatResponse());
             return response;
         } catch (RuntimeException e) {
-            log.warn("Groq error {} ({} ms): {}", call, millisSince(start), oneLine(e.toString()));
+            log.warn("Groq error #{} ({} ms): {}", call, millisSince(start), oneLine(e.toString()));
             throw e;
         }
     }
 
     private static void logResponse(long call, long millis, ChatResponse response) {
         if (response == null || response.getResult() == null) {
-            log.warn("Groq response {} ({} ms): empty", call, millis);
+            log.warn("Groq response #{} ({} ms): empty", call, millis);
             return;
         }
         var usage = response.getMetadata().getUsage();
-        log.info("Groq response {} ({} ms, {} tokens, {}): {}", call, millis, usage == null ? "?" : usage.getTotalTokens(),
+        log.info("Groq response #{} ({} ms, {} tokens, {}): {}", call, millis, usage == null ? "?" : usage.getTotalTokens(),
                 response.getResult().getMetadata().getFinishReason(), oneLine(response.getResult().getOutput().getText()));
     }
 

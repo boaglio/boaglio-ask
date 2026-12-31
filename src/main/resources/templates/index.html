@@ -12,44 +12,46 @@
     <link rel="stylesheet" href="/ask.css">
     <script src="/ask.js" defer></script>
 </head>
-<body>
+<!-- "start" is the page without messages: ask.js removes it with the first question -->
+<body th:class="${reply == null} ? 'start'">
 <header>
     <a th:href="${blogUrl + (english ? '/en/' : '/')}" th:text="#{blog}">Voltar para boaglio.com</a>
-    <a th:if="${english}" href="/" lang="pt-BR" hreflang="pt-BR">Português</a>
-    <a th:unless="${english}" href="/en/" lang="en" hreflang="en">English</a>
+    <nav>
+        <a class="new" th:href="${action}" th:text="#{new}">Nova conversa</a>
+        <a th:if="${english}" href="/" lang="pt-BR" hreflang="pt-BR">Português</a>
+        <a th:unless="${english}" href="/en/" lang="en" hreflang="en">English</a>
+    </nav>
 </header>
 <main>
-    <h1 th:text="#{title}">Pergunte ao blog</h1>
-    <p th:text="#{intro}">Faça uma pergunta sobre os posts do blog.</p>
+    <div class="intro">
+        <h1 th:text="#{title}">Pergunte ao blog</h1>
+        <p th:text="#{intro}">Faça uma pergunta sobre os posts do blog.</p>
+    </div>
 
-    <form method="post" th:attr="action=${action}" class="ask">
-        <label for="question" th:text="#{question}">Sua pergunta</label>
-        <div class="line">
-            <input id="question" name="question" type="text" required th:maxlength="${maxQuestion}" autocomplete="off"
-                   th:value="${question}" th:placeholder="#{placeholder}">
-            <button type="submit" th:data-sending="#{sending}" th:text="#{send}">Perguntar</button>
-        </div>
-    </form>
+    <div id="messages" role="log" th:data-thinking="#{sending}" th:data-failed="#{error.model}">
+        <th:block th:if="${reply != null}">
+            <p th:unless="${#strings.isEmpty(#strings.trim(question))}" class="question" th:text="${question}">Pergunta</p>
+            <p th:if="${reply.error != null}" class="reply error" role="alert" th:text="${#messages.msg(reply.error)}">Erro</p>
+            <p th:if="${reply.answer != null}" class="reply" th:text="${reply.answer}">Em 2010.</p>
+        </th:block>
+    </div>
 
-    <th:block th:if="${reply != null}">
-        <p th:if="${reply.error != null}" class="error" role="alert" th:text="${#messages.msg(reply.error)}">Erro</p>
-        <section th:if="${reply.answer != null}">
-            <h2 th:text="#{answer}">Resposta</h2>
-            <p class="answer" th:text="${reply.answer}">Em 2010.</p>
-        </section>
-    </th:block>
-
-    <section class="examples">
-        <h2 th:text="#{examples}">Ou experimente uma destas:</h2>
-        <form method="post" th:attr="action=${action}">
-            <button th:each="e : ${examples}" name="question" th:value="${#messages.msg(e)}" th:text="${#messages.msg(e)}"
-                    th:data-sending="#{sending}">Exemplo</button>
+    <div class="bottom">
+        <form method="post" th:attr="action=${action}" class="ask">
+            <textarea id="question" name="question" rows="1" required th:maxlength="${maxQuestion}" autocomplete="off" autofocus
+                      th:aria-label="#{question}" th:placeholder="#{placeholder}"
+                      th:text="${reply != null and reply.error != null ? question : ''}"></textarea>
+            <button type="submit" th:aria-label="#{send}" th:title="#{send}">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
         </form>
-    </section>
+        <p class="privacy" th:text="#{privacy}">A pergunta é enviada ao Groq.</p>
+    </div>
+
+    <form method="post" th:attr="action=${action}" class="examples" role="group" th:aria-label="#{examples}">
+        <button th:each="e : ${examples}" name="question" th:value="${#messages.msg(e)}" th:text="${#messages.msg(e)}">Exemplo</button>
+    </form>
 </main>
-<footer>
-    <p><span th:text="${posts}">270</span> <span th:text="#{posts}">posts no blog</span>. <span th:text="#{made}">Feito com Spring AI.</span></p>
-    <p th:text="#{privacy}">A pergunta é enviada ao Groq.</p>
-</footer>
 </body>
 </html>

@@ -156,7 +156,7 @@ class AskApplicationTests {
         String html = mvc.perform(get("/")).andExpect(status().isOk())
                 .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("default-src 'self'")))
                 .andExpect(header().doesNotExist("Set-Cookie")).andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("lang=\"pt-BR\"", "Pergunte ao blog", "action=\"/\"", "<span>1</span>").doesNotContain("??");
+        assertThat(html).contains("lang=\"pt-BR\"", "Pergunte ao blog", "action=\"/\"", "class=\"start\"", "não escreva dados pessoais").doesNotContain("??", "<footer");
         html = mvc.perform(get("/en/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(html).contains("lang=\"en\"", "Ask my blog", "action=\"/en/\"").doesNotContain("??");
         mvc.perform(get("/en")).andExpect(redirectedUrl("/en/"));
@@ -171,7 +171,7 @@ class AskApplicationTests {
         replies.add("O post é <b>Olá</b>.");
         String html = ask("/", "Qual {post} existe?", "10.0.0.1");
 
-        assertThat(html).contains("O post é &lt;b&gt;Olá&lt;/b&gt;.").doesNotContain("SELECT", "Olá &lt;Java&gt;", "/2010/12/05/ola/");
+        assertThat(html).contains("O post é &lt;b&gt;Olá&lt;/b&gt;.", "class=\"question\">Qual {post} existe?").doesNotContain("SELECT", "Olá &lt;Java&gt;", "/2010/12/05/ola/", "class=\"start\"");
 
         // what Groq needs: the model, and a schema that it can follow in strict mode
         JsonNode first = requests.getFirst();
@@ -267,11 +267,11 @@ class AskApplicationTests {
         ask("/en/", "What is in the log?", "10.0.0.8");
         ask("/en/", "And when it fails?", "10.0.0.8");
 
-        assertThat(output.getOut()).containsPattern("Groq request \\d+: user: What is in the log\\?")
-                .containsPattern("Groq response \\d+ \\(\\d+ ms, 121 tokens, (?i:stop)\\): \\{.*SELECT title FROM post")
-                .containsPattern("Groq request \\d+: user: Question: What is in the log\\?\\\\n\\\\nRows:\\\\ntitle\\\\nOlá")
+        assertThat(output.getOut()).containsPattern("Groq request #\\d+: user: What is in the log\\?")
+                .containsPattern("Groq response #\\d+ \\(\\d+ ms, 121 tokens, (?i:stop)\\): \\{.*SELECT title FROM post")
+                .containsPattern("Groq request #\\d+: user: Question: What is in the log\\?\\\\n\\\\nRows:\\\\ntitle\\\\nOlá")
                 .contains("First line.\\nSecond line.")
-                .containsPattern("Groq error \\d+ \\(\\d+ ms\\): .*no reply")
+                .containsPattern("Groq error #\\d+ \\(\\d+ ms\\): .*no reply")
                 .doesNotContain("10.0.0.8", "test-key", "CREATE TABLE post");
     }
 

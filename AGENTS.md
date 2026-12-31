@@ -76,7 +76,8 @@ place of Groq.
   Groq fail on purpose.
 - They don't check if the model writes good SQL: after a change in the prompts, tell the owner to try the
   examples of the page.
-- They don't run JavaScript: try changes in `ask.js` in a browser.
+- They don't run JavaScript: try changes in `ask.js` in a browser. It takes `.reply` from the page that the server
+  returns, and the page also has to work without it.
 
 ## Deploy
 

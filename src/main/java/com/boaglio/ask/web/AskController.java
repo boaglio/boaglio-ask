@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.boaglio.ask.config.AskProperties;
-import com.boaglio.ask.database.BlogDatabase;
 import com.boaglio.ask.service.AskService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,12 +20,10 @@ public class AskController {
     private static final List<String> EXAMPLES = List.of("example.1", "example.2", "example.3", "example.4", "example.5");
 
     private final AskService service;
-    private final BlogDatabase database;
     private final AskProperties props;
 
-    public AskController(AskService service, BlogDatabase database, AskProperties props) {
+    public AskController(AskService service, AskProperties props) {
         this.service = service;
-        this.database = database;
         this.props = props;
     }
 
@@ -54,7 +51,6 @@ public class AskController {
         model.addAttribute("action", english ? "/en/" : "/");
         model.addAttribute("blogUrl", props.blogUrl());
         model.addAttribute("maxQuestion", AskService.MAX_QUESTION);
-        model.addAttribute("posts", database.countPosts());
         model.addAttribute("examples", EXAMPLES);
         return "index";
     }

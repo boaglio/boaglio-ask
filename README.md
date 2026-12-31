@@ -1,7 +1,8 @@
 # ask.boaglio.com – Ask my blog
 
 A reader asks a question about the posts, or the favorite tech movies and series, of [boaglio.com](https://boaglio.com), in Portuguese (`/`) or English (`/en/`). A model on Groq writes
-the SQL, H2 runs it, and the model turns the rows into the answer. The page shows only the answer.
+the SQL, H2 runs it, and the model turns the rows into the answer. The page is a chat and shows only the answers;
+each question is independent, the server keeps no conversation.
 Java 25, Spring Boot 4.2, Spring AI 2.1, H2 in memory. Live at <https://ask.boaglio.com>.
 
 ## How it works
@@ -57,10 +58,10 @@ journalctl -u boaglio-ask --since today | grep -E "WARN|ERROR"
 Each call to Groq has a request and a response (or an error) with the same number, which starts again with a restart:
 
 ```
-Groq request 7: user: Qual o post mais longo?
-Groq response 7 (612 ms, 1930 tokens, STOP): {"possible":true,"sql":"SELECT title, words FROM post ..."}
-Groq request 8: user: Question: Qual o post mais longo?\n\nRows:\ntitle | words\n...
-Groq response 8 (430 ms, 310 tokens, STOP): O post mais longo é ...
+Groq request #7: user: Qual o post mais longo?
+Groq response #7 (612 ms, 1930 tokens, STOP): {"possible":true,"sql":"SELECT title, words FROM post ..."}
+Groq request #8: user: Question: Qual o post mais longo?\n\nRows:\ntitle | words\n...
+Groq response #8 (430 ms, 310 tokens, STOP): O post mais longo é ...
 ```
 
 The first response of a question has the SQL, and its second request has the rows. When the first SQL fails, there is one

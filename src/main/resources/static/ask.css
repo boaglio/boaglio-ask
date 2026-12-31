@@ -1,26 +1,47 @@
-/* Same colors as the blog; dark or light comes from the system, there is no button here. */
+/* A chat: messages in a column, and the box to write below them. Dark or light comes from the system. */
 :root {
     color-scheme: light dark;
-    --page: light-dark(#f5efe0, #131519); --surface: light-dark(#fff, #1e2128); --line: light-dark(#d5cdb8, #3d424e);
-    --text: light-dark(#111, #e4e6ea); --muted: light-dark(#5e5a50, #a7adb9); --link: light-dark(#cd2653, #ff7a99);
-    --on-link: light-dark(#fff, #131519);
+    --page: light-dark(#fff, #212121); --surface: light-dark(#f4f4f4, #303030); --line: light-dark(#dedede, #4a4a4a);
+    --text: light-dark(#0d0d0d, #ececec); --muted: light-dark(#5d5d5d, #b4b4b4); --error: light-dark(#b3261e, #ff9a92);
 }
 * { box-sizing: border-box; }
-body { margin: 0 auto; padding: 1rem; max-width: 52rem; background: var(--page); color: var(--text); font: 1.0625rem/1.55 system-ui, sans-serif; }
-header { display: flex; justify-content: space-between; gap: 1rem; }
-a { color: var(--link); }
-h1 { margin: 2.5rem 0 .5rem; font-size: clamp(1.8rem, 6vw, 2.8rem); line-height: 1.15; text-wrap: balance; }
-h2 { margin: 2rem 0 .5rem; font-size: 1.1rem; }
-label { display: block; margin: 1.5rem 0 .4rem; font-weight: 600; }
-.line { display: flex; flex-wrap: wrap; gap: .5rem; }
-input { flex: 1 1 18rem; min-width: 0; }
-input, button { padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
-button { cursor: pointer; }
-.ask button { border-color: var(--link); background: var(--link); color: var(--on-link); font-weight: 600; }
-button[aria-disabled=true] { opacity: .6; cursor: progress; }
-:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-.examples form { display: flex; flex-wrap: wrap; gap: .5rem; }
-.examples button { padding: .45rem .8rem; font-size: .95rem; text-align: left; }
-.answer { margin: 0; font-size: 1.35rem; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
-.error { padding: .8rem 1rem; border: 1px solid var(--link); border-radius: 6px; background: var(--surface); }
-footer { margin-top: 3rem; color: var(--muted); font-size: .9rem; border-top: 1px solid var(--line); }
+body { display: flex; flex-direction: column; margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--page); color: var(--text); font: 1rem/1.65 system-ui, sans-serif; }
+header, nav { display: flex; align-items: center; justify-content: space-between; gap: .25rem; }
+header { padding: .6rem .75rem; font-size: .9rem; }
+header a { padding: .4rem .7rem; border-radius: 999px; color: var(--muted); text-decoration: none; }
+header a:hover { background: var(--surface); color: var(--text); }
+.start .new { display: none; }
+main { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 48rem; margin: 0 auto; padding: 0 1rem; }
+.start main { justify-content: center; padding-bottom: 12vh; }
+
+.intro { margin-bottom: 1.5rem; text-align: center; }
+.intro p { margin: 0 auto; max-width: 36rem; color: var(--muted); text-wrap: balance; }
+h1 { margin: 0 0 .5rem; font-size: clamp(1.6rem, 6vw, 2rem); font-weight: 600; line-height: 1.2; }
+/* with messages only screen readers have the title */
+body:not(.start) .intro { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+#messages { display: flex; flex-direction: column; gap: 1.5rem; }
+body:not(.start) #messages { flex: 1; padding: 1rem 0 2rem; }
+#messages p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; scroll-margin-bottom: 10rem; }
+.question { align-self: flex-end; max-width: 80%; padding: .6rem 1.1rem; border-radius: 1.4rem; background: var(--surface); }
+.error { color: var(--error); }
+.thinking { color: var(--muted); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .thinking { animation: none; } }
+
+.ask { display: flex; align-items: flex-end; gap: .5rem; padding: .5rem; border: 1px solid var(--line); border-radius: 1.75rem; background: var(--page); box-shadow: 0 2px 12px rgb(0 0 0 / .07); }
+.ask:focus-within { border-color: var(--muted); }
+body:not(.start) .bottom { position: sticky; bottom: 0; background: var(--page); }
+.privacy { margin: 0; padding: .5rem 1rem .6rem; color: var(--muted); font-size: .78rem; line-height: 1.4; text-align: center; text-wrap: balance; }
+textarea { flex: 1; min-width: 0; max-height: 9rem; padding: .35rem .75rem; border: 0; outline: 0; background: none; color: inherit; font: inherit; resize: none; field-sizing: content; }
+textarea::placeholder { color: var(--muted); opacity: 1; }
+button { border: 0; color: inherit; font: inherit; cursor: pointer; }
+.ask button { display: grid; flex: none; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; background: var(--text); color: var(--page); }
+.ask button:hover { opacity: .8; }
+.ask button[aria-disabled=true] { opacity: .3; cursor: progress; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.examples { display: none; }
+.start .examples { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .75rem; }
+.examples button { padding: .45rem .95rem; border: 1px solid var(--line); border-radius: 1.2rem; background: none; color: var(--muted); font-size: .9rem; }
+.examples button:hover { background: var(--surface); color: var(--text); }
