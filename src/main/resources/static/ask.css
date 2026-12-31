@@ -24,6 +24,8 @@ body:not(.start) .intro { position: absolute; width: 1px; height: 1px; overflow:
 body:not(.start) #messages { flex: 1; padding: 1rem 0 2rem; }
 #messages p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; scroll-margin-bottom: 10rem; }
 .question { align-self: flex-end; max-width: 80%; padding: .6rem 1.1rem; border-radius: 1.4rem; background: var(--surface); }
+.reply a { color: inherit; text-underline-offset: .15em; }
+.reply a:hover { text-decoration-thickness: 2px; }
 .error { color: var(--error); }
 .thinking { color: var(--muted); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .4; } }

@@ -318,8 +318,11 @@ class AskApplicationTests {
         assertThat(requests.get(1).toString()).contains("Bachelor from UNESP.").doesNotContain("Bacharel");
         requests.clear();
         replies.add(sql("SELECT text FROM about WHERE lang = 'pt' ORDER BY line"));
-        replies.add("Na Casa do Código: https://shop/spring-ai");
-        assertThat(ask("/", "Onde comprar o livro Spring AI?", "10.0.0.10")).contains("Na Casa do Código: https://shop/spring-ai");
+        replies.add("Na Casa do Código: https://shop/spring-ai.\nOu em https://evil.com/<b>");
+        String html = ask("/", "Onde comprar o livro Spring AI?", "10.0.0.10");
+        String link = "Na Casa do Código: <a href=\"https://shop/spring-ai\" target=\"_blank\" rel=\"noopener\">https://shop/spring-ai</a>.\nOu em https://evil.com/&lt;b&gt;</p>";
+        assertThat(html).contains("<p class=\"reply\">" + link).doesNotContain("href=\"https://evil.com");
+        assertThat(ask("/", "Onde comprar o livro Spring AI?", "10.0.0.10")).contains(link);      // the saved answer too
         assertThat(requests.getFirst().at("/messages/0/content").toString()).contains("livros", "onde comprar");
         assertThat(requests.get(1).toString()).contains("Bacharel pela UNESP.", "2026 - Spring AI", "https://shop/spring-ai", "GitHub: https://github.com/boaglio", "where to buy a book");
     }

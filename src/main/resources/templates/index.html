@@ -32,7 +32,8 @@
         <th:block th:if="${reply != null}">
             <p th:unless="${#strings.isEmpty(#strings.trim(question))}" class="question" th:text="${question}">Pergunta</p>
             <p th:if="${reply.error != null}" class="reply error" role="alert" th:text="${#messages.msg(reply.error)}">Erro</p>
-            <p th:if="${reply.answer != null}" class="reply" th:text="${reply.answer}">Em 2010.</p>
+            <!--/* in one line: the CSS shows the line breaks of the answer */-->
+            <p th:if="${reply.answer != null}" class="reply"><th:block th:each="part : ${reply.answer}"><a th:if="${part.url != null}" th:href="${part.url}" target="_blank" rel="noopener" th:text="${part.text}">https://boaglio.com</a><th:block th:if="${part.url == null}" th:text="${part.text}">Em 2010.</th:block></th:block></p>
         </th:block>
     </div>
 

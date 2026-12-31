@@ -53,7 +53,7 @@ public class AskService {
             questions.incrementAndGet();
             cacheHits.incrementAndGet();
             log.info("Cache hit: {}", GroqLog.oneLine(question));
-            return new Reply(null, known.get());
+            return answer(known.get());
         }
         log.info("Cache miss: {}", GroqLog.oneLine(question));
         if (pause.active()) {      // before the limit: a question that nobody tries to answer doesn't count
@@ -124,7 +124,11 @@ public class AskService {
         if (answer.length() <= 5000) {
             database.saveKnown(key, answer);
         }
-        return new Reply(null, answer);
+        return answer(answer);
+    }
+
+    private Reply answer(String text) {
+        return new Reply(null, AnswerLinks.parts(text, database.urls()));
     }
 
     private static boolean refused(GeneratedSql generated) {

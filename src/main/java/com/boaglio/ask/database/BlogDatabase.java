@@ -8,10 +8,13 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -205,6 +208,13 @@ public class BlogDatabase {
     /** Queries of the model that ran since the app started, with or without an error; not the ones of the app itself. */
     public long requests() {
         return requests.get();
+    }
+
+    /** The addresses that the blog sent: of the posts, and in the lines about Fernando. */
+    public Set<String> urls() {
+        return Stream.concat(posts.stream().map(p -> props.blogUrl() + p.path()),
+                about.stream().flatMap(a -> Stream.of(a.text().split("\\s+"))).filter(w -> w.matches("https?://.+")))
+                .collect(Collectors.toSet());
     }
 
     /** Runs a query of the model, after {@link SqlCheck}. */

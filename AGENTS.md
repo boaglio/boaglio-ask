@@ -31,6 +31,7 @@ place of Groq.
 | `web/StatusController.java` | `/v1`: public JSON with uptime, versions, model, status of Groq, questions, cache hits, queries and tokens used on Groq |
 | `web/SecurityHeaders.java` | Content-Security-Policy and other headers |
 | `service/AskService.java` | the steps of a question; `README.md` has them in a diagram: change both |
+| `service/AnswerLinks.java` | which addresses of an answer are links |
 | `service/QuestionLimit.java` | questions by address and by day |
 | `service/PostsLoader.java` | copy of the public data of the blog: `/posts.json`, `/tutorials.json`, `/projects.json`, `/favorites.json`, `/about.json` |
 | `groq/SqlWriter.java` | the prompts and the calls to the model |
@@ -39,7 +40,7 @@ place of Groq.
 | `groq/TokenCounter.java` | tokens used on Groq, for `/v1` |
 | `database/BlogDatabase.java` | tables, the two H2 users, queries and saved answers |
 | `database/SqlCheck.java` | what the SQL of the model may have |
-| `dto/` | records that only carry data: `Blog*` (from the blog), `GeneratedSql` (from the model), `QueryResult`, `Reply` (for the page), `Status` and `Tokens` (`/v1`) |
+| `dto/` | records that only carry data: `Blog*` (from the blog), `GeneratedSql` (from the model), `QueryResult`, `Reply` and `AnswerPart` (for the page), `Status` and `Tokens` (`/v1`) |
 | `src/main/resources/application.yaml` | all the settings, with their environment variables |
 | `src/main/resources/templates/index.html`, `static/` | the page, its CSS and its script |
 | `deploy/` | script for the server, systemd service, examples of the env files |
@@ -48,6 +49,7 @@ place of Groq.
 
 - **Nothing written by the model or the reader is trusted.** Keep all the layers: `SqlCheck`, the `READER` user, the
   limits of time, rows and queries at the same time, and `th:text` (never `th:utext`) in the page.
+  An address in an answer is a link only if the blog sent it: `AnswerLinks`.
 - **`SqlCheck` is a list of what is allowed.** Add a function only if it can't use much memory or CPU with any argument,
   and test it in `SqlCheckTest`. A new table for the model also needs its `GRANT`, and to be counted in `SqlCheck`.
 - **`BlogDatabase.SCHEMA` is also part of the prompt**, comments included: the model reads them. If the rules of
@@ -70,7 +72,7 @@ place of Groq.
 ## Tests
 
 - `AskApplicationTests`: the whole app, with a local HTTP server as the blog and Groq. `BlogDatabaseTest`: the
-  protections of H2. `SqlCheckTest`, `QuestionLimitTest` and `GroqPauseTest`: unit tests.
+  protections of H2. `SqlCheckTest`, `AnswerLinksTest`, `QuestionLimitTest` and `GroqPauseTest`: unit tests.
 - Time comes from the `Clock` bean, which is stopped in `AskApplicationTests`: the server can run the tests at midnight.
 - Their logs are in `target/surefire-reports/*-output.txt`, not on the screen: errors there are normal, some tests make
   Groq fail on purpose.

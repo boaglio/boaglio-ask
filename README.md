@@ -133,6 +133,7 @@ The SQL comes from a model that reads what a stranger typed, so nothing in it is
 - `SqlCheck` accepts one `SELECT`, functions from a list, and at most two tables. A new function goes in that list, if
   it can't use much memory or CPU.
 - The query runs as an H2 user that can only read the tables with the data of the blog, for 2 seconds, with 50 rows, two at a time.
+- The page shows the answer as text. An address in it is a link only if it is one that the blog sent (`AnswerLinks`).
 - H2 loses a database in memory when the memory ends: `BlogDatabase` creates it again from the data already loaded.
 - `QuestionLimit`: questions by address in an hour and for everybody in a day. It starts again from zero with a restart.
   Set a spending limit in the Groq console too.
