@@ -7,8 +7,8 @@
 #   deploy/deploy.sh status
 #   deploy/deploy.sh logs
 #
-# "git pull" first; this script doesn't. It also doesn't touch the web server, and never deletes
-# anything: old releases stay in /opt/boaglio-ask/releases until you remove them.
+# update-ask.sh does "git pull" and "deploy" in one go; this script doesn't pull. It doesn't touch the web server,
+# and never deletes anything: old releases stay in /opt/boaglio-ask/releases until you remove them.
 set -euo pipefail
 
 APP=boaglio-ask
@@ -17,6 +17,7 @@ HOST=ask.boaglio.com
 BASE=/opt/$APP
 RELEASES=$BASE/releases
 CURRENT=$BASE/current.jar
+DEPLOYED=$BASE/deployed-commit     # read by update-ask.sh: commit of the last good deploy
 CONF=/etc/$APP
 ENV_FILE=$CONF/$APP.env
 KEYS_FILE=$CONF/api-keys.env
@@ -92,6 +93,12 @@ cmd_deploy() {
         switch_to "$before"
         restart_and_check || fail "the previous release does not start either (log above)"
         fail "deploy failed, $(basename "$before") is running again"
+    fi
+    # with local changes the release is not exactly this commit: let update-ask.sh deploy again
+    if [[ -z $(git status --porcelain --untracked-files=no) ]]; then
+        git rev-parse HEAD > "$DEPLOYED"
+    else
+        echo "local changes" > "$DEPLOYED"
     fi
     log "Deployed $(basename "$release")"
 }

@@ -14,8 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.boaglio.ask.BlogDatabase.Known;
-
 class BlogDatabaseTest {
 
     static final AskProperties PROPS = new AskProperties("https://boaglio.com", "", Duration.ofHours(1), 2, 3);
@@ -86,9 +84,9 @@ class BlogDatabaseTest {
 
     @Test
     void knownAnswersAreForgottenWithNewPosts() {
-        database.saveKnown("pt:x", new Known("SELECT 1", "um"));
-        database.saveKnown("pt:x", new Known("SELECT 2", "dois"));
-        assertThat(database.findKnown("pt:x")).contains(new Known("SELECT 2", "dois"));
+        database.saveKnown("pt:x", "um");
+        database.saveKnown("pt:x", "dois");
+        assertThat(database.findKnown("pt:x")).contains("dois");
         database.replacePosts(List.of(post("pt", "x", 2010)));
         assertThat(database.findKnown("pt:x")).isEmpty();
     }

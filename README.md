@@ -1,7 +1,7 @@
 # ask.boaglio.com – Ask my blog
 
 A reader asks a question about the posts of [boaglio.com](https://boaglio.com), in Portuguese (`/`) or English (`/en/`). A model on Groq writes
-the SQL, H2 runs it, and the page shows the answer, the SQL and the rows.
+the SQL, H2 runs it, and the model turns the rows into the answer. The page shows only the answer.
 Java 25, Spring Boot 4.2, Spring AI 2.1, H2 in memory. Live at <https://ask.boaglio.com>.
 
 ## How it works
@@ -9,10 +9,34 @@ Java 25, Spring Boot 4.2, Spring AI 2.1, H2 in memory. Live at <https://ask.boag
 1. `PostsLoader` copies `/posts.json` of the blog to H2, at the start and every hour. Only data that is already public.
 2. `SqlWriter` sends the question, the tables and the categories to Groq, which answers with a `GeneratedSql` record
    (structured output). SQL that fails gets one more try, with the error.
-3. `BlogDatabase` runs the SQL, and `SqlWriter` asks for one sentence about the rows.
-4. A repeated question, on the same day and with the same posts, uses the saved SQL and answer and doesn't call Groq.
+3. `BlogDatabase` runs the SQL, and `SqlWriter` asks for the answer in words, from the rows.
+4. A repeated question, on the same day and with the same posts, uses the saved answer and doesn't call Groq.
 
-One question makes two calls to Groq, or three when the first SQL fails.
+One question makes two calls to Groq, or three when the first SQL fails. To see the SQL in the log, start the app with
+`LOGGING_LEVEL_COM_BOAGLIO_ASK=debug`.
+
+## Status
+
+`GET /v1` is public and answers in JSON:
+
+```json
+{
+  "uptime": "3d 4h 12m 9s",
+  "buildVersion": "0.1.0-SNAPSHOT",
+  "springBootVersion": "4.2.1",
+  "springAiVersion": "2.1.1",
+  "groqModel": "openai/gpt-oss-120b",
+  "questions": 12,
+  "databaseRequests": 10,
+  "tokens": { "total": 24200, "requests": 20, "averagePerRequest": 1210 }
+}
+```
+
+- `questions`: accepted questions, also the repeated ones that use a saved answer; not the ones over the limit.
+- `databaseRequests`: queries written by the model that ran in H2, also the ones that failed there.
+- `tokens.requests`: calls to Groq, not questions.
+
+All of them are counted in memory: a restart or a deploy starts them again.
 
 ## Protections
 
@@ -46,8 +70,9 @@ editor /etc/boaglio-ask/boaglio-ask.env # the settings: the defaults are good fo
 deploy/deploy.sh deploy                 # build with tests, start, health check
 ```
 
-Later only `git pull` and `deploy/deploy.sh deploy`. A release that doesn't answer is replaced by the previous one;
-`rollback`, `status` and `logs` too. The script deletes nothing: old releases stay in `/opt/boaglio-ask/releases`.
+Later only `deploy/update-ask.sh`: `git pull`, build with tests and restart. It does nothing when the last commit is
+already deployed (`--force` deploys it anyway). A release that doesn't answer is replaced by the previous one;
+`deploy/deploy.sh` has `rollback`, `status` and `logs` too. The script deletes nothing: old releases stay in `/opt/boaglio-ask/releases`.
 
 The configuration of the web server is not here. Its proxy must remove `X-Forwarded-For` and `Forwarded` sent by the
 browser and add the real address: `QuestionLimit` counts by it. Give it a timeout of 150 seconds, for the calls to Groq.

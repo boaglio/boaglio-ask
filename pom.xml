@@ -76,6 +76,19 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <!-- versions shown in /v1 -->
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                        <configuration>
+                            <additionalProperties>
+                                <springAiVersion>${spring-ai.version}</springAiVersion>
+                            </additionalProperties>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <!-- JDK 21+ no longer lets Mockito attach itself at runtime: load it as an agent -->
             <plugin>

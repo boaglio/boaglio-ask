@@ -5,8 +5,8 @@ rules and the traps. When a change makes either of them wrong, update it in the 
 
 ## What this is
 
-ask.boaglio.com: a reader asks about the posts of boaglio.com, a model on Groq writes the SQL, H2 runs it, and the page
-shows the answer, the SQL and the rows. Java 25, Spring Boot 4.2, Spring AI 2.1, Thymeleaf, JdbcClient, H2 in memory.
+ask.boaglio.com: a reader asks about the posts of boaglio.com, a model on Groq writes the SQL, H2 runs it, and the model
+answers from the rows. The page shows only the answer. Java 25, Spring Boot 4.2, Spring AI 2.1, Thymeleaf, JdbcClient, H2 in memory.
 No database on disk, no login, no Spring Security, no frontend build. This repository is public.
 
 ## Commands
@@ -27,6 +27,7 @@ place of Groq.
 |------|-|
 | `src/main/java/com/boaglio/ask/AskController.java` | the only page, `/` (Portuguese) and `/en/` (English) |
 | `…/AskService.java` | the steps of a question: known answer, limit, SQL, second try, sentence |
+| `…/StatusController.java`, `TokenCounter.java` | `/v1`: public JSON with uptime, versions, model, questions, queries and tokens used on Groq |
 | `…/SqlWriter.java` | the prompts and the calls to the model |
 | `…/SqlCheck.java` | what the SQL of the model may have |
 | `…/BlogDatabase.java` | tables, the two H2 users, queries and saved answers |
@@ -49,6 +50,8 @@ place of Groq.
 - **`GROQ_MODEL` must support strict structured outputs.**
 - **`BlogPost` has the same fields as `PostData`** in `PostDataController.java` of the blog (repository `boaglio-com`).
   Only data that is already public in the blog comes here. For a new field, deploy the blog first.
+- **The page doesn't mention SQL or H2**, nor show the query or its rows, also in the errors: the owner wants only the answer.
+- **`/v1` is public**: nothing about questions, readers, keys or the server goes there. Its fields don't change name.
 - **Questions are asked only with POST**, so that crawlers don't spend anything.
 - **No inline script or style**: the Content-Security-Policy blocks them. No cookies or sessions either.
 - **Interface texts** go in both `messages.properties` (Portuguese) and `messages_en.properties`.
@@ -65,7 +68,7 @@ place of Groq.
 ## Deploy
 
 - The owner pushes and deploys. Don't commit or push unless asked.
-- On the server, as root: `git pull`, then `deploy/deploy.sh deploy`. It goes back to the previous release if the new one
+- On the server, as root: `deploy/update-ask.sh` (`git pull` and `deploy/deploy.sh deploy`). It goes back to the previous release if the new one
   doesn't answer. After a change in `boaglio-ask.service` or in the env files, run `deploy/deploy.sh install` first; it
   never overwrites the env files.
 - `deploy.sh` looks for `ask.boaglio.com` in the page to know that the app is healthy: keep that name in `index.html`.

@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,15 +49,13 @@ public class BlogDatabase {
 
     private static final Logger log = LoggerFactory.getLogger(BlogDatabase.class);
 
-    /** Answer already given today, with its SQL: the rows are read again. */
-    public record Known(String sql, String answer) {}
-
     private final String url = "jdbc:h2:mem:ask-" + UUID.randomUUID();
     private final String readerPassword = UUID.randomUUID().toString();
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
     /** Few at a time: the memory and the CPU of a bad query are multiplied by this. */
     private final Semaphore running = new Semaphore(2);
+    private final AtomicLong requests = new AtomicLong();
     private final AskProperties props;
     private volatile List<BlogPost> posts = List.of();
 
@@ -75,7 +74,7 @@ public class BlogDatabase {
                 jdbc.sql(statement).update();
             }
         }
-        jdbc.sql("CREATE TABLE asked (question VARCHAR(500) PRIMARY KEY, asked_on DATE, query VARCHAR(5000), answer VARCHAR(5000))").update();
+        jdbc.sql("CREATE TABLE asked (question VARCHAR(500) PRIMARY KEY, asked_on DATE, answer VARCHAR(5000))").update();
         jdbc.sql("CREATE USER reader PASSWORD '" + readerPassword + "'").update();
         jdbc.sql("GRANT SELECT ON post, post_category TO reader").update();
     }
@@ -115,12 +114,18 @@ public class BlogDatabase {
                 WHERE p.lang = 'pt' GROUP BY c.slug ORDER BY c.slug""").query(String.class).list();
     }
 
+    /** Queries of the model that ran since the app started, with or without an error; not the ones of the app itself. */
+    public long requests() {
+        return requests.get();
+    }
+
     /** Runs a query of the model, after {@link SqlCheck}. */
     public QueryResult run(String sql) throws SQLException {
         String checked = SqlCheck.check(sql);
         if (!acquire()) {
             throw new SQLException("too many queries at the same time");
         }
+        requests.incrementAndGet();
         try (Connection connection = DriverManager.getConnection(url + ";IFEXISTS=TRUE", "READER", readerPassword);
              var statement = connection.createStatement()) {
             statement.setQueryTimeout(TIMEOUT_SECONDS);
@@ -173,15 +178,14 @@ public class BlogDatabase {
         }
     }
 
-    /** Only from today: "this year" or "last month" change with the date. */
-    public Optional<Known> findKnown(String question) {
-        return jdbc.sql("SELECT query AS sql, answer FROM asked WHERE question = ? AND asked_on = ?")
-                .params(question, LocalDate.now()).query(Known.class).optional();
+    /** Answer already given, only from today: "this year" or "last month" change with the date. */
+    public Optional<String> findKnown(String question) {
+        return jdbc.sql("SELECT answer FROM asked WHERE question = ? AND asked_on = ?")
+                .params(question, LocalDate.now()).query(String.class).optional();
     }
 
-    public void saveKnown(String question, Known known) {
+    public void saveKnown(String question, String answer) {
         jdbc.sql("DELETE FROM asked WHERE asked_on <> ?").param(LocalDate.now()).update();
-        jdbc.sql("MERGE INTO asked VALUES (?, ?, ?, ?)")
-                .params(question, LocalDate.now(), known.sql(), known.answer()).update();
+        jdbc.sql("MERGE INTO asked VALUES (?, ?, ?)").params(question, LocalDate.now(), answer).update();
     }
 }

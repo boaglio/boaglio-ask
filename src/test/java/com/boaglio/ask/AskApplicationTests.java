@@ -64,7 +64,8 @@ class AskApplicationTests {
                     code = reply == null ? 400 : 200;
                     body = JSON.writeValueAsString(reply == null ? Map.of("error", Map.of("message", "no reply")) : Map.of(
                             "id", "x", "object", "chat.completion", "created", 1, "model", "m", "choices", List.of(Map.of(
-                                    "index", 0, "finish_reason", "stop", "message", Map.of("role", "assistant", "content", reply)))));
+                                    "index", 0, "finish_reason", "stop", "message", Map.of("role", "assistant", "content", reply))),
+                            "usage", Map.of("prompt_tokens", 100, "completion_tokens", 21, "total_tokens", 121)));
                 }
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -125,13 +126,12 @@ class AskApplicationTests {
     }
 
     @Test
-    void answersWithSqlRowsAndSentence() throws Exception {
+    void answersWithoutShowingTheSqlOrTheRows() throws Exception {
         replies.add(sql("SELECT title, url FROM post WHERE lang = 'pt';"));
         replies.add("O post é <b>Olá</b>.");
         String html = ask("/", "Qual {post} existe?", "10.0.0.1");
 
-        assertThat(html).contains("O post é &lt;b&gt;Olá&lt;/b&gt;.", "SELECT title, url FROM post", "Olá &lt;Java&gt;",
-                "href=\"https://boaglio.com/2010/12/05/ola/\"").doesNotContain("Hello Java");
+        assertThat(html).contains("O post é &lt;b&gt;Olá&lt;/b&gt;.").doesNotContain("SELECT", "Olá &lt;Java&gt;", "/2010/12/05/ola/");
 
         // what Groq needs: the model, and a schema that it can follow in strict mode
         JsonNode first = requests.getFirst();
@@ -156,12 +156,12 @@ class AskApplicationTests {
         replies.add(sql("SELECT titulo FROM post"));
         replies.add(sql("SELECT title FROM post WHERE lang = 'en'"));
         replies.add("Hello Java.");
-        assertThat(ask("/en/", "Which post was translated?", "10.0.0.2")).contains("SELECT title FROM post", "Hello Java");
+        assertThat(ask("/en/", "Which post was translated?", "10.0.0.2")).contains("Hello Java.").doesNotContain("SELECT");
         assertThat(requests.get(1).at("/messages").toString()).contains("That query failed", "TITULO");
 
         replies.add(sql("DROP TABLE post"));
         replies.add(sql("DELETE FROM post"));
-        assertThat(ask("/en/", "Delete everything", "10.0.0.2")).contains("could not write SQL");
+        assertThat(ask("/en/", "Delete everything", "10.0.0.2")).contains("could not answer this question").doesNotContain("DELETE");
         assertThat(database.countPosts()).isEqualTo(1);
     }
 
@@ -180,8 +180,47 @@ class AskApplicationTests {
     }
 
     @Test
-    void theAnswerIsShownEvenWithoutTheSentence() throws Exception {
+    void anAnswerWithoutTheSentenceIsAnError() throws Exception {
         replies.add(sql("SELECT COUNT(*) AS total FROM post WHERE lang = 'pt'"));
-        assertThat(ask("/en/", "How many?", "10.0.0.4")).contains("<th scope=\"col\">total</th>", "<td>1</td>").doesNotContain("role=\"alert\"");
+        assertThat(ask("/en/", "How many?", "10.0.0.4")).contains("The AI did not answer");
+        replies.add(sql("SELECT COUNT(*) AS total FROM post WHERE lang = 'pt'"));
+        replies.add("One post.");
+        assertThat(ask("/en/", "How many?", "10.0.0.4")).contains("One post.").doesNotContain("role=\"alert\"");
+    }
+
+    @Test
+    void thePageHidesHowItWorks() throws Exception {
+        for (String url : List.of("/", "/en/")) {
+            assertThat(mvc.perform(get(url)).andReturn().getResponse().getContentAsString()).doesNotContainIgnoringCase("sql")
+                    .doesNotContain("H2", "banco de dados", "database");
+        }
+    }
+
+    @Test
+    void statusHasTheVersionsAndTheTokens() throws Exception {
+        JsonNode before = readStatus();
+        assertThat(before.at("/uptime").asString()).matches("\\d+d \\d+h \\d+m \\d+s");
+        assertThat(before.at("/buildVersion").asString()).matches("\\d+\\.\\d+\\.\\d+.*");
+        assertThat(before.at("/springBootVersion").asString()).startsWith("4.");
+        assertThat(before.at("/springAiVersion").asString()).startsWith("2.");
+        assertThat(before.at("/groqModel").asString()).isEqualTo("openai/gpt-oss-120b");
+
+        replies.add(sql("SELECT COUNT(*) AS total FROM post"));
+        replies.add("Two.");
+        ask("/en/", "Count tokens", "10.0.0.5");
+        ask("/en/", "This one fails and has no tokens", "10.0.0.5");
+        ask("/en/", "count TOKENS", "10.0.0.5");      // repeated: a question, but no query and no tokens
+        ask("/en/", " ", "10.0.0.5");
+        JsonNode after = readStatus();
+        assertThat(after.at("/questions").asLong() - before.at("/questions").asLong()).isEqualTo(3);
+        assertThat(after.at("/databaseRequests").asLong() - before.at("/databaseRequests").asLong()).isEqualTo(1);
+        assertThat(after.at("/tokens/total").asLong() - before.at("/tokens/total").asLong()).isEqualTo(242);
+        assertThat(after.at("/tokens/requests").asLong() - before.at("/tokens/requests").asLong()).isEqualTo(2);
+        assertThat(after.at("/tokens/averagePerRequest").asLong()).isEqualTo(121);
+    }
+
+    private JsonNode readStatus() throws Exception {
+        return JSON.readTree(mvc.perform(get("/v1")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse().getContentAsString());
     }
 }
