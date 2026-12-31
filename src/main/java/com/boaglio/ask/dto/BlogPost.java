@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.dto;
 
 import java.time.LocalDate;
 import java.util.List;

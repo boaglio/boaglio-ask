@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.web;
 
 import java.util.List;
 import java.util.Locale;
@@ -8,6 +8,10 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+
+import com.boaglio.ask.config.AskProperties;
+import com.boaglio.ask.database.BlogDatabase;
+import com.boaglio.ask.service.AskService;
 
 import jakarta.servlet.http.HttpServletRequest;
 

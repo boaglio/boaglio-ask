@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.database;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,6 +17,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import com.boaglio.ask.config.AskProperties;
+import com.boaglio.ask.dto.BlogFavorite;
+import com.boaglio.ask.dto.BlogPost;
 
 class BlogDatabaseTest {
 

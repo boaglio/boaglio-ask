@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.web;
 
 import java.io.IOException;
 

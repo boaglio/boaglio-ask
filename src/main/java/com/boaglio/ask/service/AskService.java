@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.service;
 
 import java.sql.SQLException;
 import java.util.Locale;
@@ -8,20 +8,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import com.boaglio.ask.SqlWriter.GeneratedSql;
+import com.boaglio.ask.database.BlogDatabase;
+import com.boaglio.ask.dto.GeneratedSql;
+import com.boaglio.ask.dto.QueryResult;
+import com.boaglio.ask.dto.Reply;
+import com.boaglio.ask.groq.GroqPause;
+import com.boaglio.ask.groq.SqlWriter;
 
 @Service
 public class AskService {
 
-    static final int MAX_QUESTION = 200;
+    public static final int MAX_QUESTION = 200;
     private static final Logger log = LoggerFactory.getLogger(AskService.class);
-
-    /** What the page shows: an answer, or an error, a key of the messages files. The SQL and its rows stay here. */
-    public record Reply(String error, String answer) {
-        static Reply error(String key) {
-            return new Reply(key, null);
-        }
-    }
 
     private final BlogDatabase database;
     private final SqlWriter writer;

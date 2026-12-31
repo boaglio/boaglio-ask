@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.database;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

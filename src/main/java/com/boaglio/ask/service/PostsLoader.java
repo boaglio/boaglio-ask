@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.service;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -12,6 +12,11 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+
+import com.boaglio.ask.config.AskProperties;
+import com.boaglio.ask.database.BlogDatabase;
+import com.boaglio.ask.dto.BlogFavorite;
+import com.boaglio.ask.dto.BlogPost;
 
 /**
  * Copies the posts, and the favorite series and movies, from the blog: at the start and then every ask.refresh. Without

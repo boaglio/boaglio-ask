@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.database;
 
 import java.sql.SQLException;
 import java.util.ArrayList;

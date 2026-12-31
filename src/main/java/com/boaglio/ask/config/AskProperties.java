@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.config;
 
 import java.time.Duration;
 

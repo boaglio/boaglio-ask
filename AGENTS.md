@@ -25,16 +25,20 @@ place of Groq.
 
 | Path | |
 |------|-|
-| `src/main/java/com/boaglio/ask/AskController.java` | the only page, `/` (Portuguese) and `/en/` (English) |
-| `…/AskService.java` | the steps of a question: known answer, limit, SQL, second try, sentence |
-| `…/StatusController.java`, `TokenCounter.java` | `/v1`: public JSON with uptime, versions, model, status of Groq, questions, queries and tokens used on Groq |
-| `…/SqlWriter.java` | the prompts and the calls to the model |
-| `…/SqlCheck.java` | what the SQL of the model may have |
-| `…/BlogDatabase.java` | tables, the two H2 users, queries and saved answers |
-| `…/PostsLoader.java`, `BlogPost.java`, `BlogFavorite.java` | copy of `/posts.json` and `/favorites.json` of the blog |
-| `…/QuestionLimit.java` | questions by address and by day |
-| `…/GroqPause.java` | no calls to Groq for some time after it reaches a limit |
-| `…/SecurityHeaders.java` | Content-Security-Policy and other headers |
+| `src/main/java/com/boaglio/ask/` | `AskApplication`; the packages below are in it |
+| `config/` | `AskConfig` (clock, language of the URL) and `AskProperties` (settings `ask.*`) |
+| `web/AskController.java` | the only page, `/` (Portuguese) and `/en/` (English) |
+| `web/StatusController.java` | `/v1`: public JSON with uptime, versions, model, status of Groq, questions, queries and tokens used on Groq |
+| `web/SecurityHeaders.java` | Content-Security-Policy and other headers |
+| `service/AskService.java` | the steps of a question: known answer, limit, SQL, second try, sentence |
+| `service/QuestionLimit.java` | questions by address and by day |
+| `service/PostsLoader.java` | copy of `/posts.json` and `/favorites.json` of the blog |
+| `groq/SqlWriter.java` | the prompts and the calls to the model |
+| `groq/GroqPause.java` | no calls to Groq for some time after it reaches a limit |
+| `groq/TokenCounter.java` | tokens used on Groq, for `/v1` |
+| `database/BlogDatabase.java` | tables, the two H2 users, queries and saved answers |
+| `database/SqlCheck.java` | what the SQL of the model may have |
+| `dto/` | records that only carry data: `BlogPost` and `BlogFavorite` (from the blog), `GeneratedSql` (from the model), `QueryResult`, `Reply` (for the page), `Status` and `Tokens` (`/v1`) |
 | `src/main/resources/application.yaml` | all the settings, with their environment variables |
 | `src/main/resources/templates/index.html`, `static/` | the page, its CSS and its script |
 | `deploy/` | script for the server, systemd service, examples of the env files |
@@ -55,6 +59,8 @@ place of Groq.
 - **`/v1` is public**: nothing about questions, readers, keys or the server goes there. Its fields don't change name.
 - **Questions are asked only with POST**, so that crawlers don't spend anything.
 - **No inline script or style**: the Content-Security-Policy blocks them. No cookies or sessions either.
+- **Packages depend in one direction**: `web` → `service` → `groq` → `database` → `dto` (skipping one is fine). All
+  of them can use `config`, which uses none. A test is in the package of its class.
 - **Interface texts** go in both `messages.properties` (Portuguese) and `messages_en.properties`.
 - Code, comments, commit messages and docs are in simple English. Comments say why, not what.
 

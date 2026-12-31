@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.groq;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

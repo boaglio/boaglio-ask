@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.springframework.stereotype.Component;
+
+import com.boaglio.ask.config.AskProperties;
 
 /** Limits the calls to Groq: by address in an hour, and for everybody in a day. In memory: a restart starts again from zero. */
 @Component

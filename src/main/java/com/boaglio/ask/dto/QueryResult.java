@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.dto;
 
 import java.util.List;
 

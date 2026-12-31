@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.groq;
 
 import java.time.Clock;
 import java.time.Duration;

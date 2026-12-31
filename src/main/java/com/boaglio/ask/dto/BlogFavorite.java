@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.dto;
 
 /**
  * One favorite tech series or movie, as in /favorites.json of the blog.

@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.groq;
 
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -6,15 +6,14 @@ import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.stereotype.Component;
 
+import com.boaglio.ask.dto.Tokens;
+
 /**
  * Tokens used on Groq since the app started. An advisor, because it sees the reply before it becomes an object: the
  * tokens of a reply that can't be read were spent too.
  */
 @Component
 public class TokenCounter implements CallAdvisor {
-
-    /** @param requests calls to Groq that were answered; one question makes two or three */
-    public record Tokens(long total, long requests, long averagePerRequest) {}
 
     private long total;
     private long requests;

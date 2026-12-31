@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.groq;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,15 +11,16 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.stereotype.Component;
 
+import com.boaglio.ask.database.BlogDatabase;
+import com.boaglio.ask.dto.GeneratedSql;
+import com.boaglio.ask.dto.QueryResult;
+
 /**
  * The two calls to the model on Groq: from the question to SQL, and from the rows to a sentence. Uses messages, not
  * the text methods of ChatClient, because those are templates and a reader may type "{".
  */
 @Component
 public class SqlWriter {
-
-    /** @param possible false when the tables cannot answer the question; then sql is empty */
-    public record GeneratedSql(boolean possible, String sql) {}
 
     private final ChatClient chat;
     private final BlogDatabase database;

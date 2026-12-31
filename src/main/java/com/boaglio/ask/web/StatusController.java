@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.web;
 
 import java.lang.management.ManagementFactory;
 import java.time.Duration;
@@ -12,18 +12,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.boaglio.ask.TokenCounter.Tokens;
+import com.boaglio.ask.database.BlogDatabase;
+import com.boaglio.ask.dto.Status;
+import com.boaglio.ask.groq.GroqPause;
+import com.boaglio.ask.groq.TokenCounter;
+import com.boaglio.ask.service.AskService;
 
 /** Public: only versions and totals, nothing about the questions, the readers or the server. */
 @RestController
 public class StatusController {
-
-    /**
-     * @param groqStatus         open, or closed while the app waits because Groq reached a limit
-     * @param groqRetryInSeconds time until Groq can be called again; 0 when open
-     */
-    public record Status(String uptime, String buildVersion, String springBootVersion, String springAiVersion,
-                         String groqModel, String groqStatus, long groqRetryInSeconds, long questions, long databaseRequests, Tokens tokens) {}
 
     private final AskService service;
     private final BlogDatabase database;

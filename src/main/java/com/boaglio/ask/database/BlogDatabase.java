@@ -1,4 +1,4 @@
-package com.boaglio.ask;
+package com.boaglio.ask.database;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -21,6 +21,11 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.boaglio.ask.config.AskProperties;
+import com.boaglio.ask.dto.BlogFavorite;
+import com.boaglio.ask.dto.BlogPost;
+import com.boaglio.ask.dto.QueryResult;
+
 /**
  * H2 in memory, with a copy of the public data of the blog. The app writes as the owner of the database; the SQL
  * written by the model runs as READER, a user that can only SELECT from the three tables of that copy.
@@ -29,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class BlogDatabase {
 
     /** Also part of the prompt: the model sees exactly the tables that exist. */
-    static final String SCHEMA = """
+    public static final String SCHEMA = """
             CREATE TABLE post (
                 id           INT PRIMARY KEY,
                 lang         VARCHAR(5) NOT NULL,             -- 'pt' = original post, 'en' = English translation of an original
@@ -54,7 +59,7 @@ public class BlogDatabase {
                 description_en VARCHAR_IGNORECASE(2000) NOT NULL
             );
             """;
-    static final int MAX_ROWS = 50;
+    public static final int MAX_ROWS = 50;
     private static final int TIMEOUT_SECONDS = 2;
 
     private static final Logger log = LoggerFactory.getLogger(BlogDatabase.class);
