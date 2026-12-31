@@ -10,7 +10,7 @@ import com.boaglio.ask.dto.AnswerPart;
 /** Finds the links of an answer. The model wrote it, so only an address that came from the blog becomes a link. */
 final class AnswerLinks {
 
-    private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"()\\[\\]]+");
+    private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"()\\[\\]\\p{So}]+");      // So: emojis
     private static final String PUNCTUATION = ".,;:!?'*`”’";
 
     private AnswerLinks() {}

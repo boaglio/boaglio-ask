@@ -171,9 +171,9 @@ class AskApplicationTests {
         String html = mvc.perform(get("/")).andExpect(status().isOk())
                 .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("default-src 'self'")))
                 .andExpect(header().doesNotExist("Set-Cookie")).andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("lang=\"pt-BR\"", "Pergunte ao blog", "action=\"/\"", "class=\"start\"", "não escreva dados pessoais").doesNotContain("??", "<footer");
+        assertThat(html).contains("lang=\"pt-BR\"", "Pergunte ao blog", "action=\"/\"", "class=\"start\"", "Onde posso comprar os livros dele?", "não escreva dados pessoais").doesNotContain("??", "<footer");
         html = mvc.perform(get("/en/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("lang=\"en\"", "Ask my blog", "action=\"/en/\"").doesNotContain("??");
+        assertThat(html).contains("lang=\"en\"", "Ask my blog", "action=\"/en/\"", "Where can I buy his books?").doesNotContain("??");
         mvc.perform(get("/en")).andExpect(redirectedUrl("/en/"));
         for (String file : List.of("/ask.css", "/ask.js", "/favicon.ico")) {
             mvc.perform(get(file)).andExpect(status().isOk());
@@ -312,10 +312,10 @@ class AskApplicationTests {
     @Test
     void answersWhoFernandoIs() throws Exception {
         replies.add(sql("SELECT text FROM about WHERE lang = 'en' ORDER BY line"));
-        replies.add("Fernando studied at UNESP.");
-        assertThat(ask("/en/", "Who is Fernando?", "10.0.0.10")).contains("Fernando studied at UNESP.");
+        replies.add("🎓 Fernando studied at UNESP.");
+        assertThat(ask("/en/", "Who is Fernando?", "10.0.0.10")).contains("🎓 Fernando studied at UNESP.");
         assertThat(requests.getFirst().at("/messages/0/content").toString()).contains("CREATE TABLE about", "who is Fernando Boaglio?");
-        assertThat(requests.get(1).toString()).contains("Bachelor from UNESP.").doesNotContain("Bacharel");
+        assertThat(requests.get(1).toString()).contains("Bachelor from UNESP.", "emojis").doesNotContain("Bacharel");
         requests.clear();
         replies.add(sql("SELECT text FROM about WHERE lang = 'pt' ORDER BY line"));
         replies.add("Na Casa do Código: https://shop/spring-ai.\nOu em https://evil.com/<b>");

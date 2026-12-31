@@ -17,7 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 @Controller
 public class AskController {
 
-    private static final List<String> EXAMPLES = List.of("example.1", "example.2", "example.3", "example.4", "example.5");
+    private static final List<String> EXAMPLES = List.of("example.6", "example.1", "example.2", "example.3", "example.4", "example.5");
 
     private final AskService service;
     private final AskProperties props;

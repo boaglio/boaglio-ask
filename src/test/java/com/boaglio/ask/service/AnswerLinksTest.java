@@ -24,6 +24,12 @@ class AnswerLinksTest {
                 .containsExactly(new AnswerPart("https://github.com/boaglio/", "https://github.com/boaglio"));
     }
 
+    @Test
+    void anEmojiAfterAnAddressIsNotPartOfIt() {
+        assertThat(AnswerLinks.parts("🐙 https://github.com/boaglio🚀 ❤️", KNOWN)).containsExactly(new AnswerPart("🐙 ", null),
+                new AnswerPart("https://github.com/boaglio", "https://github.com/boaglio"), new AnswerPart("🚀 ❤️", null));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"No address.", "https://evil.com", "https://github.com/boaglio.evil.com", "https://github.com/boaglio@evil.com",
             "https://github.com/boaglio/other", "https://github.com/boaglio?x=1", "http://github.com/boaglio", "javascript:alert(1)",
